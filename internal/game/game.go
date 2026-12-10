@@ -2,16 +2,26 @@ package game
 
 import (
 	"image/color"
+	"math"
+	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 const (
-	ScreenWidth  = 480
-	ScreenHeight = 640
+	// Разрешение 540x960 (пропорции 9:16, как на смартфоне)
+	ScreenWidth  = 540
+	ScreenHeight = 960
 )
+
+// Particle описывает одну частицу (пузырек или светящуюся точку).
+type Particle struct {
+	x, y  float64
+	speed float64
+	size  float32
+	alpha uint8
+}
 
 // Game — основная структура.
 type Game struct {
@@ -19,31 +29,42 @@ type Game struct {
 	submarineY float64
 	velocity   float64
 	lightOn    bool
+	particles  []Particle
+	lightImage *ebiten.Image // Заранее отрисованная текстура света
 }
 
 // NewGame создает игру.
 func NewGame() *Game {
-	return &Game{
-		submarineY: ScreenHeight - 120, // Начальная позиция батискафа
+	g := &Game{
+		submarineY: ScreenHeight - 200,
+		lightImage: createLightImage(), // Генерируем мягкий свет
 	}
+
+	// Создаем 40 случайных частиц
+	for i := 0; i < 40; i++ {
+		g.particles = append(g.particles, Particle{
+			x:     rand.Float64() * ScreenWidth,
+			y:     rand.Float64() * ScreenHeight,
+			speed: 0.5 + rand.Float64()*2.0,
+			size:  float32(1 + rand.Float64()*3),
+			alpha: uint8(50 + rand.Intn(150)),
+		})
+	}
+	return g
 }
 
 func (g *Game) Update() error {
-	// 1. Управление газом (Пробел).
-	// Если зажат пробел — ускоряемся (фон движется быстрее, батискаф "трясется" от скорости).
+	// Управление
 	thrust := ebiten.IsKeyPressed(ebiten.KeySpace)
-
-	// 2. Управление прожектором (Левый Shift или Левая Кнопка Мыши).
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
-	// Физика скорости
+	// Физика движения
 	if thrust {
-		g.velocity += 0.2 // Ускорение
+		g.velocity += 0.2
 	} else {
-		g.velocity -= 0.1 // Затухание (сопротивление воды)
+		g.velocity -= 0.1
 	}
 
-	// Ограничиваем скорость
 	if g.velocity < 1.0 {
 		g.velocity = 1.0
 	}
@@ -51,64 +72,84 @@ func (g *Game) Update() error {
 		g.velocity = 8.0
 	}
 
-	// Двигаем фон
 	g.scrollY += g.velocity
 
-	// Батискаф немного смещается вверх, если мы жмем газ
-	if thrust && g.submarineY > ScreenHeight-150 {
-		g.submarineY -= 1.0
-	} else if !thrust && g.submarineY < ScreenHeight-120 {
-		g.submarineY += 0.5 // Возвращается обратно вниз
+	if thrust && g.submarineY > ScreenHeight-280 {
+		g.submarineY -= 1.5
+	} else if !thrust && g.submarineY < ScreenHeight-200 {
+		g.submarineY += 0.5
+	}
+
+	// Обновление пузырьков
+	for i := range g.particles {
+		g.particles[i].y -= g.particles[i].speed + g.velocity*0.3
+		// Если пузырек улетел за верхний край, возвращаем его вниз со случайным X
+		if g.particles[i].y < -10 {
+			g.particles[i].y = ScreenHeight + 10
+			g.particles[i].x = rand.Float64() * ScreenWidth
+		}
 	}
 
 	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	// ИСПРАВЛЕНО: shade имеет тип uint8
-	shade := uint8(50 + int(g.scrollY)%30)
+	// 1. Плавно темнеющий фон (больше никакого мигания)
+	// Чем больше scrollY, тем ближе цвет к черному.
+	depth := g.scrollY / 100.0
+	bgB := math.Max(20, 100-depth) // Ограничиваем темноту
+	screen.Fill(color.RGBA{R: 5, G: 10, B: uint8(bgB), A: 255})
 
-	// Фон (толща воды)
-	screen.Fill(color.RGBA{R: 10, G: 20, B: shade, A: 255})
-
-	// Частицы/обитатели (используем vector.DrawFilledCircle вместо устаревшего DrawRect)
-	for i := 0; i < 20; i++ {
-		x := float32((i * 37) % ScreenWidth)
-		y := float32((i*53 - int(g.scrollY)) % ScreenHeight)
-		if y < 0 {
-			y += ScreenHeight
-		}
-		// Рисуем круглые частицы
-		vector.DrawFilledCircle(screen, x, y, 2, color.RGBA{R: 100, G: 200, B: 255, A: 100}, true)
+	// 2. Рисуем частицы
+	for _, p := range g.particles {
+		c := color.RGBA{R: 150, G: 220, B: 255, A: p.alpha}
+		vector.DrawFilledCircle(screen, float32(p.x), float32(p.y), p.size, c, true)
 	}
 
-	// Батискаф (корпус)
-	submarineX := float32(ScreenWidth/2 - 15)
-	subY := float32(g.submarineY)
-	vector.FillRect(screen, submarineX, subY, 30, 50, color.RGBA{R: 200, G: 220, B: 255, A: 255}, true)
+	// 3. Рисуем батискаф
+	cx := float32(ScreenWidth) / 2
+	cy := float32(g.submarineY)
 
-	// Прожектор (если включен)
+	// Корпус (круглый)
+	vector.DrawFilledCircle(screen, cx, cy, 30, color.RGBA{R: 60, G: 70, B: 90, A: 255}, true)
+	// Иллюминатор
+	vector.DrawFilledCircle(screen, cx, cy-5, 14, color.RGBA{R: 120, G: 200, B: 255, A: 255}, true)
+	// Сопло/двигатель снизу
+	vector.FillRect(screen, cx-15, cy+20, 30, 15, color.RGBA{R: 40, G: 50, B: 70, A: 255}, true)
+
+	// 4. Мягкий свет прожектора
 	if g.lightOn {
-		// Рисуем светящийся круг перед батискафом
-		lightColor := color.RGBA{R: 255, G: 255, B: 200, A: 50} // Полупрозрачный желтоватый свет
-		vector.DrawFilledCircle(screen, submarineX+15, subY-30, 100, lightColor, true)
-	} else {
-		// Если прожектор выключен, над батискафом темно
-		darkness := color.RGBA{R: 0, G: 0, B: 0, A: 150}
-		vector.FillRect(screen, submarineX-50, subY-150, 130, 150, darkness, true)
+		op := &ebiten.DrawImageOptions{}
+		op.Blend = ebiten.BlendLighter // Режим наложения: свет складывается с тьмой
+		// Центрируем свет перед батискафом
+		op.GeoM.Translate(float64(cx)-300, float64(cy)-350)
+		screen.DrawImage(g.lightImage, op)
 	}
-
-	// Отладочная информация
-	status := "Pogruzhenie..."
-	if g.lightOn {
-		status = "Prozhektor: ON"
-	}
-	if ebiten.IsKeyPressed(ebiten.KeySpace) {
-		status = "GAS!"
-	}
-	ebitenutil.DebugPrint(screen, "Glubina: Prototype\n"+status)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
+}
+
+// createLightImage создает радиальный градиент для мягкого свечения.
+func createLightImage() *ebiten.Image {
+	size := 600
+	img := ebiten.NewImage(size, size)
+	center := float64(size / 2)
+
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			dx := float64(x) - center
+			dy := float64(y) - center
+			dist := math.Sqrt(dx*dx + dy*dy)
+
+			if dist < center {
+				alpha := 1.0 - (dist / center)
+				// Возводим в степень, чтобы края были максимально мягкими и прозрачными
+				alpha = math.Pow(alpha, 3.0)
+				img.Set(x, y, color.RGBA{R: 200, G: 255, B: 255, A: uint8(alpha * 255)})
+			}
+		}
+	}
+	return img
 }
