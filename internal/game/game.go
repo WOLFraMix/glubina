@@ -5,6 +5,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 const (
@@ -12,23 +13,57 @@ const (
 	ScreenHeight = 640
 )
 
-// Game — основная структура, которая реализует интерфейс ebiten.Game.
+// Game — основная структура.
 type Game struct {
-	scrollY float64
+	scrollY    float64
+	submarineY float64
+	velocity   float64
+	lightOn    bool
 }
 
-// NewGame создает и возвращает новый экземпляр игры.
+// NewGame создает игру.
 func NewGame() *Game {
-	return &Game{}
+	return &Game{
+		submarineY: ScreenHeight - 120, // Начальная позиция батискафа
+	}
 }
 
-// Update вызывается 60 раз в секунду.
 func (g *Game) Update() error {
-	g.scrollY += 1.5
+	// 1. Управление газом (Пробел).
+	// Если зажат пробел — ускоряемся (фон движется быстрее, батискаф "трясется" от скорости).
+	thrust := ebiten.IsKeyPressed(ebiten.KeySpace)
+
+	// 2. Управление прожектором (Левый Shift или Левая Кнопка Мыши).
+	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+
+	// Физика скорости
+	if thrust {
+		g.velocity += 0.2 // Ускорение
+	} else {
+		g.velocity -= 0.1 // Затухание (сопротивление воды)
+	}
+
+	// Ограничиваем скорость
+	if g.velocity < 1.0 {
+		g.velocity = 1.0
+	}
+	if g.velocity > 8.0 {
+		g.velocity = 8.0
+	}
+
+	// Двигаем фон
+	g.scrollY += g.velocity
+
+	// Батискаф немного смещается вверх, если мы жмем газ
+	if thrust && g.submarineY > ScreenHeight-150 {
+		g.submarineY -= 1.0
+	} else if !thrust && g.submarineY < ScreenHeight-120 {
+		g.submarineY += 0.5 // Возвращается обратно вниз
+	}
+
 	return nil
 }
 
-// Draw вызывается каждый кадр для отрисовки.
 func (g *Game) Draw(screen *ebiten.Image) {
 	// ИСПРАВЛЕНО: shade имеет тип uint8
 	shade := uint8(50 + int(g.scrollY)%30)
@@ -36,26 +71,44 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	// Фон (толща воды)
 	screen.Fill(color.RGBA{R: 10, G: 20, B: shade, A: 255})
 
-	// Частицы/обитатели
+	// Частицы/обитатели (используем vector.DrawFilledCircle вместо устаревшего DrawRect)
 	for i := 0; i < 20; i++ {
-		x := float64((i * 37) % ScreenWidth)
-		y := float64((i*53 - int(g.scrollY)) % ScreenHeight)
+		x := float32((i * 37) % ScreenWidth)
+		y := float32((i*53 - int(g.scrollY)) % ScreenHeight)
 		if y < 0 {
 			y += ScreenHeight
 		}
-		ebitenutil.DrawRect(screen, x, y, 2, 2, color.RGBA{R: 100, G: 200, B: 255, A: 100})
+		// Рисуем круглые частицы
+		vector.DrawFilledCircle(screen, x, y, 2, color.RGBA{R: 100, G: 200, B: 255, A: 100}, true)
 	}
 
-	// Батискаф
-	submarineX := float64(ScreenWidth/2 - 15)
-	submarineY := float64(ScreenHeight - 80)
-	ebitenutil.DrawRect(screen, submarineX, submarineY, 30, 50, color.RGBA{R: 200, G: 220, B: 255, A: 255})
+	// Батискаф (корпус)
+	submarineX := float32(ScreenWidth/2 - 15)
+	subY := float32(g.submarineY)
+	vector.FillRect(screen, submarineX, subY, 30, 50, color.RGBA{R: 200, G: 220, B: 255, A: 255}, true)
+
+	// Прожектор (если включен)
+	if g.lightOn {
+		// Рисуем светящийся круг перед батискафом
+		lightColor := color.RGBA{R: 255, G: 255, B: 200, A: 50} // Полупрозрачный желтоватый свет
+		vector.DrawFilledCircle(screen, submarineX+15, subY-30, 100, lightColor, true)
+	} else {
+		// Если прожектор выключен, над батискафом темно
+		darkness := color.RGBA{R: 0, G: 0, B: 0, A: 150}
+		vector.FillRect(screen, submarineX-50, subY-150, 130, 150, darkness, true)
+	}
 
 	// Отладочная информация
-	ebitenutil.DebugPrint(screen, "Glubina: Prototype\nPogruzhenie...")
+	status := "Pogruzhenie..."
+	if g.lightOn {
+		status = "Prozhektor: ON"
+	}
+	if ebiten.IsKeyPressed(ebiten.KeySpace) {
+		status = "GAS!"
+	}
+	ebitenutil.DebugPrint(screen, "Glubina: Prototype\n"+status)
 }
 
-// Layout возвращает логическое разрешение экрана.
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
