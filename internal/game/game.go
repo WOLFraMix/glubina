@@ -30,7 +30,7 @@ func (g *Game) Update() error {
 
 // Draw вызывается каждый кадр для отрисовки.
 func (g *Game) Draw(screen *ebiten.Image) {
-	// ИСПРАВЛЕНО: shade уже имеет тип uint8, поэтому просто передаем его.
+	// ИСПРАВЛЕНО: shade имеет тип uint8
 	shade := uint8(50 + int(g.scrollY)%30)
 
 	// Фон (толща воды)
