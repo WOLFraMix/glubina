@@ -32,8 +32,8 @@ type Game struct {
 
 func NewGame() *Game {
 	g := &Game{
-		// Начинаем выше: 300 пикселей от низа
-		submarineY: ScreenHeight - 300,
+		// Батискаф теперь в верхней трети экрана (примерно 320px от верха)
+		submarineY: ScreenHeight / 3,
 		lightImage: createLightImage(),
 	}
 
@@ -50,33 +50,50 @@ func NewGame() *Game {
 }
 
 func (g *Game) Update() error {
-	thrust := ebiten.IsKeyPressed(ebiten.KeySpace)
+	// Управление
+	thrust := ebiten.IsKeyPressed(ebiten.KeySpace)                                   // Газ (вниз)
+	brake := ebiten.IsKeyPressed(ebiten.KeyS) || ebiten.IsKeyPressed(ebiten.KeyDown) // Тормоз (вверх/замедление)
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
+	// Физика скорости
 	if thrust {
-		g.velocity += 0.2
+		g.velocity += 0.2 // Разгон
+	} else if brake {
+		g.velocity -= 0.4 // Резкое торможение (даже в минус, чтобы всплыть)
 	} else {
-		g.velocity -= 0.1
+		// Плавное возвращение к базовой скорости, если ничего не нажато
+		if g.velocity > 2.0 {
+			g.velocity -= 0.05
+		} else if g.velocity < 2.0 {
+			g.velocity += 0.05
+		}
 	}
 
-	if g.velocity < 1.0 {
-		g.velocity = 1.0
+	// Ограничиваем скорость (от легкого всплытия до максимального погружения)
+	if g.velocity < -2.0 {
+		g.velocity = -2.0
 	}
-	if g.velocity > 8.0 {
-		g.velocity = 8.0
+	if g.velocity > 10.0 {
+		g.velocity = 10.0
 	}
 
 	g.scrollY += g.velocity
 
-	// НОВАЯ ФИЗИКА: При ускорении батискаф утягивает ВНИЗ, при сбросе газа — всплывает
-	if thrust && g.submarineY < ScreenHeight-150 {
-		g.submarineY += 1.5 // Толкаем вниз
-	} else if !thrust && g.submarineY > ScreenHeight-300 {
-		g.submarineY -= 0.8 // Всплываем наверх
+	// Визуальное движение батискафа на экране
+	// При разгоне он "проваливается" вниз, при торможении — поднимается вверх
+	targetY := float64(ScreenHeight / 3) // Базовая позиция
+	if thrust {
+		targetY = float64(ScreenHeight / 2) // Опускается при разгоне
+	} else if brake {
+		targetY = float64(ScreenHeight / 6) // Поднимается при торможении
 	}
 
+	// Плавно интерполируем позицию к целевой
+	g.submarineY += (targetY - g.submarineY) * 0.1
+
+	// Обновление пузырьков
 	for i := range g.particles {
-		g.particles[i].y -= g.particles[i].speed + g.velocity*0.3
+		g.particles[i].y -= g.particles[i].speed + g.velocity*0.5
 		if g.particles[i].y < -10 {
 			g.particles[i].y = ScreenHeight + 10
 			g.particles[i].x = rand.Float64() * ScreenWidth
@@ -87,29 +104,37 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
+	// 1. Фон
 	depth := g.scrollY / 100.0
-	bgB := math.Max(20, 100-depth)
+	bgB := math.Max(15, 80-depth) // Темнеет с глубиной
 	screen.Fill(color.RGBA{R: 5, G: 10, B: uint8(bgB), A: 255})
 
+	// 2. Пузырьки
 	for _, p := range g.particles {
 		c := color.RGBA{R: 150, G: 220, B: 255, A: p.alpha}
 		vector.DrawFilledCircle(screen, float32(p.x), float32(p.y), p.size, c, true)
 	}
 
+	// 3. Батискаф
 	cx := float32(ScreenWidth) / 2
 	cy := float32(g.submarineY)
 
-	// Батискаф
+	// Корпус
 	vector.DrawFilledCircle(screen, cx, cy, 30, color.RGBA{R: 60, G: 70, B: 90, A: 255}, true)
+	// Иллюминатор
 	vector.DrawFilledCircle(screen, cx, cy-5, 14, color.RGBA{R: 120, G: 200, B: 255, A: 255}, true)
+	// Двигатель
 	vector.FillRect(screen, cx-15, cy+20, 30, 15, color.RGBA{R: 40, G: 50, B: 70, A: 255}, true)
 
-	// Мягкий прожектор
+	// 4. Мягкий прожектор
 	if g.lightOn {
 		op := &ebiten.DrawImageOptions{}
-		// Используем стандартное смешивание (SourceOver), свет теперь мягкий
-		// Центрируем свет так, чтобы он шел от носа батискафа
-		op.GeoM.Translate(float64(cx)-200, float64(cy)-250)
+		// ИСПОЛЬЗУЕМ АДДИТИВНОЕ СМЕШИВАНИЕ (свет складывается с тьмой)
+		op.Blend = ebiten.BlendLighter
+		op.ColorScale.ScaleAlpha(0.6) // Делаем свет полупрозрачным (60% от яркости)
+
+		// Позиционируем свет так, чтобы он светил вперед и немного вниз
+		op.GeoM.Translate(float64(cx)-250, float64(cy)-150)
 		screen.DrawImage(g.lightImage, op)
 	}
 }
@@ -118,8 +143,9 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 
+// createLightImage создает мягкий радиальный градиент.
 func createLightImage() *ebiten.Image {
-	size := 400 // Уменьшили размер света
+	size := 500
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -130,11 +156,13 @@ func createLightImage() *ebiten.Image {
 			dist := math.Sqrt(dx*dx + dy*dy)
 
 			if dist < center {
+				// Чем дальше от центра, тем прозрачнее
 				alpha := 1.0 - (dist / center)
-				alpha = math.Pow(alpha, 3.0) // Делаем края еще более прозрачными
+				alpha = math.Pow(alpha, 2.5) // Степень делает края еще более мягкими
 
-				// Теплый, приглушенный свет
-				img.Set(x, y, color.RGBA{R: 255, G: 240, B: 200, A: uint8(alpha * 80)})
+				// Цвет: холодный, слегка зеленовато-голубой (как у галогеновой лампы)
+				// Мы задаем белый цвет, но с разной прозрачностью, чтобы BlendLighter работал корректно
+				img.Set(x, y, color.RGBA{R: 200, G: 255, B: 255, A: uint8(alpha * 255)})
 			}
 		}
 	}
