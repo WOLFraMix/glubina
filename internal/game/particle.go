@@ -13,15 +13,19 @@ type Particle struct {
 	speed float64
 	size  float32
 	alpha uint8
+	layer float64 // Новое поле: слой (глубина)
 }
 
 func NewParticle() Particle {
+	// Слой от 0.5 (далеко) до 1.5 (близко)
+	layer := 0.5 + rand.Float64()*1.0
 	return Particle{
 		x:     rand.Float64() * ScreenWidth,
 		y:     rand.Float64() * ScreenHeight,
-		speed: 0.2 + rand.Float64()*0.8, // Замедлили пузырьки
-		size:  float32(1 + rand.Float64()*2.5),
-		alpha: uint8(30 + rand.Intn(100)),
+		speed: (0.2 + rand.Float64()*0.5) * layer,
+		size:  float32(1+rand.Float64()*2.5) * float32(layer),
+		alpha: uint8(20 + rand.Intn(80)/int(layer*2)), // Дальние более прозрачные
+		layer: layer,
 	}
 }
 

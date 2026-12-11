@@ -19,7 +19,8 @@ type Monster struct {
 }
 
 func (g *Game) SpawnMonster() {
-	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*30
+	// Размеры: маленькие чаще, большие реже
+	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*35
 
 	m := Monster{
 		x:      rand.Float64() * ScreenWidth,
@@ -27,7 +28,7 @@ func (g *Game) SpawnMonster() {
 		vx:     (rand.Float64() - 0.5) * 0.3,
 		vy:     -0.3 - rand.Float64()*0.7,
 		radius: randomSize,
-		isLure: rand.Float64() < 0.5, // 50 на 50 опасных и безопасных
+		isLure: rand.Float64() < 0.5,
 		shape:  rand.Intn(2),
 		scared: false,
 	}
@@ -40,44 +41,55 @@ func (g *Game) updateMonsters() {
 
 		speedMult := 1.0
 		if m.scared {
-			speedMult = 2.5
-			m.vy = -2.0
+			speedMult = 2.0
+			m.vy = -1.5 // Уплывают вверх
 		}
 
 		m.y += m.vy * speedMult
 		m.x += m.vx * speedMult
 
-		// Реакция на свет (радиус страха 100, так как свет теперь меньше)
+		// Реакция на свет
 		if m.isLure && g.lightOn {
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 			if dist < 100 {
 				m.scared = true
 				if m.x < g.subX {
-					m.vx -= 0.2
+					m.vx -= 0.1
 				} else {
-					m.vx += 0.2
+					m.vx += 0.1
 				}
 			}
 		} else {
 			m.scared = false
 		}
 
-		// --- СТОЛКНОВЕНИЯ ---
-		// Батискаф имеет радиус примерно 40
-		if g.iFrames <= 0 {
-			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-			// Если опасная рыба (!isLure) коснулась батискафа
-			if !m.isLure && dist < float64(40+m.radius) {
-				g.HP -= 20
-				g.iFrames = 60 // Неуязвимость на 1 секунду (60 кадров)
+		// --- СТОЛКНОВЕНИЯ И ФИЗИКА ---
+		dist := math.Hypot(m.x-g.subX, m.y-g.subY)
+		// Радиус батискафа ~40
+		if dist < float64(40+m.radius) {
 
-				// Отталкиваем батискаф от рыбы
-				if g.subY > m.y {
-					g.subVY += 2.0
-				} else {
-					g.subVY -= 2.0
-				}
+			// Кулдаун урона, чтобы не убило за 1 кадр
+			if g.iFrames <= 0 {
+				// Урон зависит от размера рыбы (от 4 до 15)
+				damage := int(m.radius/3) + 4
+				g.HP -= damage
+				g.iFrames = 45 // 0.75 секунды неуязвимости (без мерцания)
+
+				// Звук удара
+				PlayHitSound()
 			}
+
+			// ФИЗИКА ОТТАЛКИВАНИЯ
+			// Угол от батискафа к рыбе
+			angle := math.Atan2(m.y-g.subY, m.x-g.subX)
+
+			// Рыбу отталкивает сильнее
+			m.vx += math.Cos(angle) * 2.5
+			m.vy += math.Sin(angle) * 2.5
+
+			// Батискаф тоже отлетает (но меньше, он тяжелее)
+			g.subVX -= math.Cos(angle) * 1.5
+			g.subVY -= math.Sin(angle) * 1.5
 		}
 
 		if m.y < -150 || m.x < -150 || m.x > ScreenWidth+150 {
@@ -89,9 +101,9 @@ func (g *Game) updateMonsters() {
 
 func (g *Game) drawMonsters(screen *ebiten.Image) {
 	for _, m := range g.monsters {
-		baseColor := color.RGBA{80, 20, 20, 200} // Опасные (темные)
+		baseColor := color.RGBA{80, 20, 20, 200}
 		if m.isLure {
-			baseColor = color.RGBA{20, 60, 40, 200} // Безопасные (светящиеся)
+			baseColor = color.RGBA{20, 60, 40, 200}
 		}
 		if m.scared {
 			baseColor = color.RGBA{100, 100, 100, 150}

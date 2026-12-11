@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	"math/rand"
 
@@ -27,7 +26,7 @@ type Game struct {
 	subVX, subVY float64
 	lightOn      bool
 	HP           int
-	iFrames      int // Кадры неуязвимости
+	iFrames      int
 
 	particles []Particle
 	monsters  []Monster
@@ -40,6 +39,7 @@ func NewGame() *Game {
 		state:      StateMenu,
 		lightImage: CreateLightImage(),
 	}
+	InitAudio() // Инициализируем звук
 	g.Reset()
 	return g
 }
@@ -55,12 +55,15 @@ func (g *Game) Reset() {
 	g.monsters = nil
 
 	g.particles = nil
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 60; i++ { // Чуть больше пузырьков для красоты
 		g.particles = append(g.particles, NewParticle())
 	}
 }
 
 func (g *Game) Update() error {
+	// Пузырьки двигаются всегда (даже в меню)
+	g.updateParticles()
+
 	switch g.state {
 	case StateMenu:
 		if ebiten.IsKeyPressed(ebiten.KeySpace) {
@@ -84,7 +87,6 @@ func (g *Game) updatePlaying() {
 
 	g.scrollY += 0.5
 	g.updateSubmarine()
-	g.updateParticles()
 	g.updateMonsters()
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
@@ -93,7 +95,6 @@ func (g *Game) updatePlaying() {
 		g.SpawnMonster()
 	}
 
-	// Проверка на смерть
 	if g.HP <= 0 {
 		g.state = StateGameOver
 	}
@@ -103,12 +104,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	switch g.state {
 	case StateMenu:
 		screen.Fill(color.RGBA{5, 10, 20, 255})
+		g.drawParticles(screen) // Пузырьки на фоне меню
 		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-50)
 		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start\n\nWASD - Move\nSHIFT - Light", ScreenWidth/2-60, ScreenHeight/2)
 	case StatePlaying:
 		g.drawPlaying(screen)
 	case StateGameOver:
-		screen.Fill(color.RGBA{30, 0, 0, 255})
+		screen.Fill(color.RGBA{20, 0, 0, 255})
+		g.drawParticles(screen)
 		ebitenutil.DebugPrintAt(screen, "GAME OVER", ScreenWidth/2-30, ScreenHeight/2-50)
 		ebitenutil.DebugPrintAt(screen, "Press SPACE to return to menu", ScreenWidth/2-80, ScreenHeight/2)
 	}
@@ -125,11 +128,8 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	g.drawParticles(screen)
 	g.drawMonsters(screen)
 
-	// Мерцание батискафа при неуязвимости
-	if g.iFrames == 0 || (g.iFrames > 0 && g.iFrames%10 > 5) {
-		g.drawSubmarine(screen)
-	}
-
+	// БАТИСКАФ БОЛЬШЕ НЕ МЕРЦАЕТ! Рисуем его всегда.
+	g.drawSubmarine(screen)
 	g.drawLight(screen)
 	g.drawHUD(screen)
 }
@@ -137,6 +137,3 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
-
-// Заглушка для форматирования, чтобы не ругался компилятор, если fmt не используется
-var _ = fmt.Sprintf
