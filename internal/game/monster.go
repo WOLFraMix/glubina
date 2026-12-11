@@ -101,17 +101,19 @@ func (g *Game) updateMonsters() {
 
 func (g *Game) drawMonsters(screen *ebiten.Image) {
 	for _, m := range g.monsters {
-		baseColor := color.RGBA{80, 20, 20, 200}
-		if m.isLure {
-			baseColor = color.RGBA{20, 60, 40, 200}
-		}
-		if m.scared {
-			baseColor = color.RGBA{100, 100, 100, 150}
-		}
-
 		x := float32(m.x)
 		y := float32(m.y)
 		r := m.radius
+
+		// Если сонар активен, рисуем контур
+		if g.sonarTimer > 0 {
+			sonarColor := color.RGBA{0, 255, 255, 255} // Неоновый голубой
+			vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
+			if m.shape == 1 {
+				vector.StrokeRect(screen, x-r/2, y-r*2, r, r*4, 2, sonarColor, true)
+			}
+			continue // Не рисуем обычный цвет, только контур
+		}
 
 		if m.shape == 0 {
 			vector.FillCircle(screen, x, y, r, baseColor, true)

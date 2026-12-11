@@ -26,10 +26,15 @@ type Game struct {
 	subVX, subVY float64
 	lightOn      bool
 	HP           int
+	O2           float64 // Кислород (0-100)
 	iFrames      int
+
+	sonarTimer    int // Время действия сонара
+	sonarCooldown int // Перезарядка
 
 	particles []Particle
 	monsters  []Monster
+	items     []Item
 
 	lightImage *ebiten.Image
 }
@@ -39,7 +44,7 @@ func NewGame() *Game {
 		state:      StateMenu,
 		lightImage: CreateLightImage(),
 	}
-	InitAudio() // Инициализируем звук
+	InitAudio()
 	g.Reset()
 	return g
 }
@@ -51,17 +56,20 @@ func (g *Game) Reset() {
 	g.subVX = 0
 	g.subVY = 0
 	g.HP = 100
+	g.O2 = 100
 	g.iFrames = 0
+	g.sonarTimer = 0
+	g.sonarCooldown = 0
 	g.monsters = nil
+	g.items = nil
 
 	g.particles = nil
-	for i := 0; i < 60; i++ { // Чуть больше пузырьков для красоты
+	for i := 0; i < 60; i++ {
 		g.particles = append(g.particles, NewParticle())
 	}
 }
 
 func (g *Game) Update() error {
-	// Пузырьки двигаются всегда (даже в меню)
 	g.updateParticles()
 
 	switch g.state {
@@ -84,15 +92,38 @@ func (g *Game) updatePlaying() {
 	if g.iFrames > 0 {
 		g.iFrames--
 	}
+	if g.sonarTimer > 0 {
+		g.sonarTimer--
+	}
+	if g.sonarCooldown > 0 {
+		g.sonarCooldown--
+	}
+
+	// Тратим кислород
+	g.O2 -= 0.03
+	if g.O2 <= 0 {
+		g.HP = 0 // Умираем от удушья
+	}
+
+	// Сонар (Кнопка E)
+	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
+		g.sonarTimer = 90     // Светится 1.5 секунды
+		g.sonarCooldown = 240 // Кулдаун 4 секунды
+	}
 
 	g.scrollY += 0.5
 	g.updateSubmarine()
 	g.updateMonsters()
+	g.updateItems()
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
+	// Спавн
 	if rand.Float64() < 0.008 {
 		g.SpawnMonster()
+	}
+	if rand.Float64() < 0.004 {
+		g.SpawnItem()
 	}
 
 	if g.HP <= 0 {
@@ -104,9 +135,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	switch g.state {
 	case StateMenu:
 		screen.Fill(color.RGBA{5, 10, 20, 255})
-		g.drawParticles(screen) // Пузырьки на фоне меню
+		g.drawParticles(screen)
 		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-50)
-		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start\n\nWASD - Move\nSHIFT - Light", ScreenWidth/2-60, ScreenHeight/2)
+		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start\n\nWASD - Move\nSHIFT - Light\nE - Sonar", ScreenWidth/2-70, ScreenHeight/2)
 	case StatePlaying:
 		g.drawPlaying(screen)
 	case StateGameOver:
@@ -126,9 +157,8 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{5, 10, bgB, 255})
 
 	g.drawParticles(screen)
+	g.drawItems(screen)
 	g.drawMonsters(screen)
-
-	// БАТИСКАФ БОЛЬШЕ НЕ МЕРЦАЕТ! Рисуем его всегда.
 	g.drawSubmarine(screen)
 	g.drawLight(screen)
 	g.drawHUD(screen)
