@@ -16,27 +16,31 @@ type Monster struct {
 	isLure   bool
 	shape    int
 	scared   bool
-	isAngler bool // Новое поле: является ли рыба удильщиком
+	isAngler bool
 }
 
 func (g *Game) SpawnMonster() {
-	// 10% шанс заспавнить Удильщика вместо обычной рыбы
-	if rand.Float64() < 0.1 {
+	// Шанс Удильщика зависит от зоны (в бездне их больше)
+	anglerChance := 0.1
+	if g.scrollY/10 > 500 {
+		anglerChance = 0.4
+	}
+
+	if rand.Float64() < anglerChance {
 		g.monsters = append(g.monsters, Monster{
 			x:        rand.Float64() * ScreenWidth,
-			y:        ScreenHeight + 100, // Появляется чуть ниже
+			y:        ScreenHeight + 100,
 			vx:       0,
-			vy:       -0.1, // Очень медленно поднимается
-			radius:   50,   // Огромный размер
-			isLure:   true, // У него есть приманка
-			shape:    2,    // Специальная форма для удильщика
+			vy:       -0.1,
+			radius:   50,
+			isLure:   true,
+			shape:    2,
 			scared:   false,
 			isAngler: true,
 		})
 		return
 	}
 
-	// Обычные рыбы
 	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*35
 
 	m := Monster{
@@ -59,22 +63,17 @@ func (g *Game) updateMonsters() {
 
 		speedMult := 1.0
 
-		// --- ЛОГИКА УДИЛЬЩИКА ---
 		if m.isAngler {
-			// Если батискаф близко, удильщик резко бросается
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 			if dist < 250 && !m.scared {
-				// Атака! Летит прямо на игрока
 				angle := math.Atan2(g.subY-m.y, g.subX-m.x)
 				m.vx = math.Cos(angle) * 4.0
 				m.vy = math.Sin(angle) * 4.0
-				m.scared = true // Используем флаг scared как "агрессия"
+				m.scared = true
 			} else if !m.scared {
-				// Медленное парение
 				m.y += m.vy
 			}
 		} else {
-			// --- ЛОГИКА ОБЫЧНЫХ РЫБ ---
 			if m.scared {
 				speedMult = 2.0
 				m.vy = -1.5
@@ -83,7 +82,6 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			// Реакция на свет
 			if m.isLure && g.lightOn && !m.isAngler {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 				if dist < 100 {
@@ -99,12 +97,10 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
-		// --- СТОЛКНОВЕНИЯ И ФИЗИКА ---
+		// Столкновения
 		dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 		if dist < float64(40+m.radius) {
-
 			if g.iFrames <= 0 {
-				// Урон зависит от размера (удильщик бьет очень больно)
 				damage := int(m.radius/3) + 4
 				if m.isAngler {
 					damage = 50
@@ -112,21 +108,16 @@ func (g *Game) updateMonsters() {
 
 				g.HP -= damage
 				g.iFrames = 45
-
 				PlayHitSound()
 			}
 
-			// ФИЗИКА ОТТАЛКИВАНИЯ
 			angle := math.Atan2(m.y-g.subY, m.x-g.subX)
-
 			m.vx += math.Cos(angle) * 2.5
 			m.vy += math.Sin(angle) * 2.5
-
 			g.subVX -= math.Cos(angle) * 1.5
 			g.subVY -= math.Sin(angle) * 1.5
 		}
 
-		// Удаление, если уплыли
 		if m.y < -200 || m.x < -200 || m.x > ScreenWidth+200 {
 			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
 			i--
@@ -134,19 +125,17 @@ func (g *Game) updateMonsters() {
 	}
 }
 
-// ПОЛНАЯ ФУНКЦИЯ ОТРИСОВКИ МОНСТРОВ
 func (g *Game) drawMonsters(screen *ebiten.Image) {
 	for _, m := range g.monsters {
 		x := float32(m.x)
 		y := float32(m.y)
 		r := m.radius
 
-		// 1. Если сонар активен, рисуем только контур
 		if g.sonarTimer > 0 {
-			sonarColor := color.RGBA{0, 255, 255, 255} // Неоновый голубой
+			sonarColor := color.RGBA{0, 255, 255, 255}
 			if m.isAngler {
 				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
-				vector.StrokeLine(screen, x, y-r, x+20, y-r-40, 2, sonarColor, true) // Контур стебля
+				vector.StrokeLine(screen, x, y-r, x+20, y-r-40, 2, sonarColor, true)
 			} else if m.shape == 0 {
 				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
 			} else {
@@ -155,7 +144,6 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 			continue
 		}
 
-		// 2. Обычная отрисовка
 		baseColor := color.RGBA{80, 20, 20, 200}
 		if m.isLure {
 			baseColor = color.RGBA{20, 60, 40, 200}
@@ -165,12 +153,20 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 		}
 
 		if m.isAngler {
-			// Рисуем Удильщика
-			// Тело
 			vector.FillCircle(screen, x, y, r, color.RGBA{30, 10, 10, 255}, true)
-			// Пасть (зубы)
-			vector.FillTriangle(screen, x-r*0.8, y-r*0.2, x+r*0.8, y-r*0.2, x, y+r*0.8, color.RGBA{60, 0, 0, 255}, true)
-			// Стебель с приманкой
+
+			// Пасть (ИСПРАВЛЕНО: правильные типы float32)
+			var mouthPath vector.Path
+			mouthPath.MoveTo(x-r*0.8, y-r*0.2)
+			mouthPath.LineTo(x+r*0.8, y-r*0.2)
+			mouthPath.LineTo(x, y+r*0.8)
+			mouthPath.Close()
+
+			drawOp := &vector.DrawPathOptions{}
+			drawOp.AntiAlias = true
+			drawOp.ColorScale.ScaleWithColor(color.RGBA{60, 0, 0, 255})
+			vector.FillPath(screen, &mouthPath, nil, drawOp)
+
 			vector.StrokeLine(screen, x, y-r, x+20, y-r-50, 2, color.RGBA{100, 100, 100, 255}, true)
 			vector.FillCircle(screen, x+20, y-r-50, 8, color.RGBA{100, 255, 150, 255}, true)
 		} else if m.shape == 0 {

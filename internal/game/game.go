@@ -26,20 +26,22 @@ type Game struct {
 	subVX, subVY float64
 	lightOn      bool
 	HP           int
-	O2           float64 // Кислород (0-100)
+	O2           float64
 	iFrames      int
 
-	sonarTimer    int // Время действия сонара
-	sonarCooldown int // Перезарядка
+	sonarTimer    int
+	sonarCooldown int
 
 	particles []Particle
 	monsters  []Monster
 	items     []Item
+	schools   []School
 
 	lightImage *ebiten.Image
 }
 
 func NewGame() *Game {
+	vignetteImage = CreateVignette() // Инициализируем виньетку
 	g := &Game{
 		state:      StateMenu,
 		lightImage: CreateLightImage(),
@@ -62,6 +64,7 @@ func (g *Game) Reset() {
 	g.sonarCooldown = 0
 	g.monsters = nil
 	g.items = nil
+	g.schools = nil
 
 	g.particles = nil
 	for i := 0; i < 60; i++ {
@@ -99,32 +102,45 @@ func (g *Game) updatePlaying() {
 		g.sonarCooldown--
 	}
 
-	// Тратим кислород
 	g.O2 -= 0.03
 	if g.O2 <= 0 {
-		g.HP = 0 // Умираем от удушья
+		g.HP = 0
 	}
 
-	// Сонар (Кнопка E)
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
-		g.sonarTimer = 90     // Светится 1.5 секунды
-		g.sonarCooldown = 240 // Кулдаун 4 секунды
+		g.sonarTimer = 90
+		g.sonarCooldown = 240
 	}
 
 	g.scrollY += 0.5
 	g.updateSubmarine()
 	g.updateMonsters()
 	g.updateItems()
+	g.updateSchools() // Обновляем стаи
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
-	// Спавн
-	if rand.Float64() < 0.008 {
+	// СПАВН ЗАВИСИТ ОТ ЗОНЫ
+	depth := g.scrollY / 10
+	monsterRate := 0.008
+	itemRate := 0.004
+
+	if depth > 200 && depth < 500 {
+		monsterRate = 0.015 // В сумеречной зоне больше рыб
+	} else if depth >= 500 {
+		monsterRate = 0.025 // В бездне их очень много
+		itemRate = 0.003    // Кислорода меньше
+	}
+
+	if rand.Float64() < monsterRate {
 		g.SpawnMonster()
 	}
-	if rand.Float64() < 0.004 {
+	if rand.Float64() < itemRate {
 		g.SpawnItem()
 	}
+	if rand.Float64() < 0.005 {
+		g.SpawnSchool()
+	} // Стаи спавним везде
 
 	if g.HP <= 0 {
 		g.state = StateGameOver
@@ -149,18 +165,27 @@ func (g *Game) Draw(screen *ebiten.Image) {
 }
 
 func (g *Game) drawPlaying(screen *ebiten.Image) {
-	depth := g.scrollY / 100.0
-	bgB := uint8(30 - depth)
-	if bgB < 10 {
-		bgB = 10
+	depth := g.scrollY / 10
+
+	// ЦВЕТА ЗОН
+	if depth < 200 {
+		// Светлая зона
+		screen.Fill(color.RGBA{10, 25, 50, 255})
+	} else if depth < 500 {
+		// Сумеречная
+		screen.Fill(color.RGBA{5, 10, 25, 255})
+	} else {
+		// Бездна (почти черный, с едва заметным фиолетовым)
+		screen.Fill(color.RGBA{2, 0, 5, 255})
 	}
-	screen.Fill(color.RGBA{5, 10, bgB, 255})
 
 	g.drawParticles(screen)
+	g.drawSchools(screen) // Стаи
 	g.drawItems(screen)
 	g.drawMonsters(screen)
 	g.drawSubmarine(screen)
 	g.drawLight(screen)
+	g.drawEffects(screen) // Виньетка и трещины
 	g.drawHUD(screen)
 }
 
