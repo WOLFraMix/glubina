@@ -18,16 +18,15 @@ type School struct {
 }
 
 func (g *Game) SpawnSchool() {
-	// Спавним стаю сбоку экрана
 	s := School{
 		vx: (rand.Float64() - 0.5) * 2,
 		vy: -0.5 - rand.Float64(),
 	}
 
-	startX := rand.Float64() * ScreenWidth
-	startY := ScreenHeight + 50
+	// ИСПРАВЛЕНО: приводим константы к float64, чтобы избежать конфликта типов
+	startX := rand.Float64() * float64(ScreenWidth)
+	startY := float64(ScreenHeight + 50)
 
-	// Создаем 15-25 рыбок в стае
 	count := 15 + rand.Intn(10)
 	for i := 0; i < count; i++ {
 		s.fishes = append(s.fishes, SmallFish{
@@ -42,14 +41,13 @@ func (g *Game) updateSchools() {
 	for i := 0; i < len(g.schools); i++ {
 		s := &g.schools[i]
 
-		// Двигаем стаю
 		for j := range s.fishes {
 			s.fishes[j].x += s.vx
 			s.fishes[j].y += s.vy
 		}
 
-		// Удаляем, если улетела
-		if s.fishes[0].y < -100 || s.fishes[0].x < -100 || s.fishes[0].x > ScreenWidth+100 {
+		// ИСПРАВЛЕНО: добавляем float64 при сравнении координат
+		if s.fishes[0].y < -100 || s.fishes[0].x < -100 || s.fishes[0].x > float64(ScreenWidth+100) {
 			g.schools = append(g.schools[:i], g.schools[i+1:]...)
 			i--
 		}
@@ -59,7 +57,6 @@ func (g *Game) updateSchools() {
 func (g *Game) drawSchools(screen *ebiten.Image) {
 	for _, s := range g.schools {
 		for _, f := range s.fishes {
-			// Маленькие, едва заметные рыбки
 			vector.FillCircle(screen, float32(f.x), float32(f.y), 2, color.RGBA{100, 150, 200, 100}, true)
 		}
 	}
