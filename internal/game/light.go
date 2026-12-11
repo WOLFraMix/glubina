@@ -8,7 +8,7 @@ import (
 )
 
 func CreateLightImage() *ebiten.Image {
-	size := 600 // Огромная текстура для сильного рассеивания
+	size := 400 // Радиус 200
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -19,14 +19,14 @@ func CreateLightImage() *ebiten.Image {
 			dist := math.Sqrt(dx*dx + dy*dy)
 
 			if dist < center {
-				normDist := dist / center // от 0 до 1
+				normDist := dist / center
 
-				// Делаем градиент очень пологим, чтобы свет "размывался"
+				// Плавное затухание: центр яркий, края очень прозрачные
 				alpha := 1.0 - normDist
 				alpha = math.Pow(alpha, 3.0)
 
-				// Очень низкая непрозрачность самой текстуры (рассеянный свет)
-				img.Set(x, y, color.RGBA{100, 200, 255, uint8(alpha * 60)})
+				// Теплый желтоватый свет (как от галогеновой лампы)
+				img.Set(x, y, color.RGBA{R: 255, G: 240, B: 180, A: uint8(alpha * 180)})
 			}
 		}
 	}
@@ -36,12 +36,11 @@ func CreateLightImage() *ebiten.Image {
 func (g *Game) drawLight(screen *ebiten.Image) {
 	if g.lightOn {
 		op := &ebiten.DrawImageOptions{}
-		op.Blend = ebiten.BlendLighter // Аддитивное смешивание
+		op.Blend = ebiten.BlendLighter
 
-		// Центрируем 600x600 изображение на батискафе
-		op.GeoM.Translate(g.subX-300, g.subY-300)
+		// Центрируем 400x400 изображение на батискафе (вычитаем 200)
+		op.GeoM.Translate(g.subX-200, g.subY-200)
 
-		// Накладываем
 		screen.DrawImage(g.lightImage, op)
 	}
 }

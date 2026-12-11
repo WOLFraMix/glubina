@@ -38,6 +38,6 @@ func (g *Game) updateParticles() {
 func (g *Game) drawParticles(screen *ebiten.Image) {
 	for _, p := range g.particles {
 		c := color.RGBA{150, 220, 255, p.alpha}
-		vector.DrawFilledCircle(screen, float32(p.x), float32(p.y), p.size, c, true)
+		vector.FillCircle(screen, float32(p.x), float32(p.y), p.size, c, true)
 	}
 }

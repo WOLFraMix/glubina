@@ -9,8 +9,8 @@ import (
 
 func (g *Game) updateSubmarine() {
 	// ОЧЕНЬ ПЛАВНОЕ УПРАВЛЕНИЕ
-	const accel = 0.15    // Меньше ускорение
-	const friction = 0.95 // Больше сопротивление воды
+	const accel = 0.15
+	const friction = 0.95
 
 	if ebiten.IsKeyPressed(ebiten.KeyW) {
 		g.subVY -= accel
@@ -31,13 +31,13 @@ func (g *Game) updateSubmarine() {
 	g.subX += g.subVX
 	g.subY += g.subVY
 
-	// Ограничения экрана (чтобы не улететь)
-	if g.subX < 40 {
-		g.subX = 40
+	// Ограничения экрана
+	if g.subX < 50 {
+		g.subX = 50
 		g.subVX = 0
 	}
-	if g.subX > ScreenWidth-40 {
-		g.subX = ScreenWidth - 40
+	if g.subX > ScreenWidth-50 {
+		g.subX = ScreenWidth - 50
 		g.subVX = 0
 	}
 	if g.subY < 50 {
@@ -54,7 +54,11 @@ func (g *Game) drawSubmarine(screen *ebiten.Image) {
 	cx := float32(g.subX)
 	cy := float32(g.subY)
 
-	vector.DrawFilledCircle(screen, cx, cy, 30, color.RGBA{60, 70, 90, 255}, true)
-	vector.DrawFilledCircle(screen, cx, cy-5, 14, color.RGBA{120, 200, 255, 255}, true)
-	vector.FillRect(screen, cx-15, cy+20, 30, 15, color.RGBA{40, 50, 70, 255}, true)
+	// УВЕЛИЧИЛИ РАЗМЕРЫ
+	// Корпус
+	vector.FillCircle(screen, cx, cy, 40, color.RGBA{60, 70, 90, 255}, true)
+	// Иллюминатор
+	vector.FillCircle(screen, cx, cy-8, 18, color.RGBA{120, 200, 255, 255}, true)
+	// Двигатель
+	vector.FillRect(screen, cx-20, cy+25, 40, 20, color.RGBA{40, 50, 70, 255}, true)
 }

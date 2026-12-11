@@ -47,7 +47,7 @@ func (g *Game) Update() error {
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
-	if rand.Float64() < 0.015 {
+	if rand.Float64() < 0.005 { // Спавним реже
 		g.SpawnMonster()
 	}
 
