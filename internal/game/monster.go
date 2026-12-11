@@ -80,19 +80,23 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 			baseColor = color.RGBA{100, 100, 100, 150} // Бледнеют от страха
 		}
 
+		// ВЫНОСИМ КООРДИНАТЫ В ПЕРЕМЕННЫЕ (чтобы не путаться в float32 и float64)
+		x := float32(m.x)
+		y := float32(m.y)
+		r := m.radius
+
 		if m.shape == 0 {
-			// Круглый
-			vector.DrawFilledCircle(screen, float32(m.x), float32(m.y), m.radius, baseColor, true)
+			// Круглый (Медуза)
+			vector.DrawFilledCircle(screen, x, y, r, baseColor, true)
 		} else {
-			// Вытянутый (Угорь) - рисуем овал через скейл
-			// (Для простоты пока используем прямоугольник со скруглением)
-			vector.FillRect(screen, float32(m.x-m.radius), float32(m.y-m.radius*2), m.radius*2, m.radius*4, baseColor, true)
+			// Вытянутый (Угорь) - рисуем прямоугольник
+			vector.FillRect(screen, x-r, y-r*2, r*2, r*4, baseColor, true)
 		}
 
 		// Приманка
 		if m.isLure {
 			lureColor := color.RGBA{100, 255, 150, 255}
-			vector.DrawFilledCircle(screen, float32(m.x), float32(m.y)-m.radius, 5, lureColor, true)
+			vector.DrawFilledCircle(screen, x, y-r, 5, lureColor, true)
 		}
 	}
 }
