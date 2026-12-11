@@ -26,7 +26,8 @@ func InitAudio() {
 		binary.LittleEndian.PutUint16(buf[i*2:], uint16(sample))
 	}
 
-	hitPlayer, _ = audioContext.NewPlayerFromBytes(buf)
+	// ИСПРАВЛЕНО: убрали второй возвращаемый параметр
+	hitPlayer = audioContext.NewPlayerFromBytes(buf)
 }
 
 func PlayHitSound() {
