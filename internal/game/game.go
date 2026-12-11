@@ -10,12 +10,10 @@ import (
 )
 
 const (
-	// Разрешение 540x960 (пропорции 9:16, как на смартфоне)
 	ScreenWidth  = 540
 	ScreenHeight = 960
 )
 
-// Particle описывает одну частицу (пузырек или светящуюся точку).
 type Particle struct {
 	x, y  float64
 	speed float64
@@ -23,24 +21,22 @@ type Particle struct {
 	alpha uint8
 }
 
-// Game — основная структура.
 type Game struct {
 	scrollY    float64
 	submarineY float64
 	velocity   float64
 	lightOn    bool
 	particles  []Particle
-	lightImage *ebiten.Image // Заранее отрисованная текстура света
+	lightImage *ebiten.Image
 }
 
-// NewGame создает игру.
 func NewGame() *Game {
 	g := &Game{
-		submarineY: ScreenHeight - 200,
-		lightImage: createLightImage(), // Генерируем мягкий свет
+		// Начинаем выше: 300 пикселей от низа
+		submarineY: ScreenHeight - 300,
+		lightImage: createLightImage(),
 	}
 
-	// Создаем 40 случайных частиц
 	for i := 0; i < 40; i++ {
 		g.particles = append(g.particles, Particle{
 			x:     rand.Float64() * ScreenWidth,
@@ -54,11 +50,9 @@ func NewGame() *Game {
 }
 
 func (g *Game) Update() error {
-	// Управление
 	thrust := ebiten.IsKeyPressed(ebiten.KeySpace)
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
-	// Физика движения
 	if thrust {
 		g.velocity += 0.2
 	} else {
@@ -74,16 +68,15 @@ func (g *Game) Update() error {
 
 	g.scrollY += g.velocity
 
-	if thrust && g.submarineY > ScreenHeight-280 {
-		g.submarineY -= 1.5
-	} else if !thrust && g.submarineY < ScreenHeight-200 {
-		g.submarineY += 0.5
+	// НОВАЯ ФИЗИКА: При ускорении батискаф утягивает ВНИЗ, при сбросе газа — всплывает
+	if thrust && g.submarineY < ScreenHeight-150 {
+		g.submarineY += 1.5 // Толкаем вниз
+	} else if !thrust && g.submarineY > ScreenHeight-300 {
+		g.submarineY -= 0.8 // Всплываем наверх
 	}
 
-	// Обновление пузырьков
 	for i := range g.particles {
 		g.particles[i].y -= g.particles[i].speed + g.velocity*0.3
-		// Если пузырек улетел за верхний край, возвращаем его вниз со случайным X
 		if g.particles[i].y < -10 {
 			g.particles[i].y = ScreenHeight + 10
 			g.particles[i].x = rand.Float64() * ScreenWidth
@@ -94,35 +87,29 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	// 1. Плавно темнеющий фон (больше никакого мигания)
-	// Чем больше scrollY, тем ближе цвет к черному.
 	depth := g.scrollY / 100.0
-	bgB := math.Max(20, 100-depth) // Ограничиваем темноту
+	bgB := math.Max(20, 100-depth)
 	screen.Fill(color.RGBA{R: 5, G: 10, B: uint8(bgB), A: 255})
 
-	// 2. Рисуем частицы
 	for _, p := range g.particles {
 		c := color.RGBA{R: 150, G: 220, B: 255, A: p.alpha}
 		vector.DrawFilledCircle(screen, float32(p.x), float32(p.y), p.size, c, true)
 	}
 
-	// 3. Рисуем батискаф
 	cx := float32(ScreenWidth) / 2
 	cy := float32(g.submarineY)
 
-	// Корпус (круглый)
+	// Батискаф
 	vector.DrawFilledCircle(screen, cx, cy, 30, color.RGBA{R: 60, G: 70, B: 90, A: 255}, true)
-	// Иллюминатор
 	vector.DrawFilledCircle(screen, cx, cy-5, 14, color.RGBA{R: 120, G: 200, B: 255, A: 255}, true)
-	// Сопло/двигатель снизу
 	vector.FillRect(screen, cx-15, cy+20, 30, 15, color.RGBA{R: 40, G: 50, B: 70, A: 255}, true)
 
-	// 4. Мягкий свет прожектора
+	// Мягкий прожектор
 	if g.lightOn {
 		op := &ebiten.DrawImageOptions{}
-		op.Blend = ebiten.BlendLighter // Режим наложения: свет складывается с тьмой
-		// Центрируем свет перед батискафом
-		op.GeoM.Translate(float64(cx)-300, float64(cy)-350)
+		// Используем стандартное смешивание (SourceOver), свет теперь мягкий
+		// Центрируем свет так, чтобы он шел от носа батискафа
+		op.GeoM.Translate(float64(cx)-200, float64(cy)-250)
 		screen.DrawImage(g.lightImage, op)
 	}
 }
@@ -131,9 +118,8 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return ScreenWidth, ScreenHeight
 }
 
-// createLightImage создает радиальный градиент для мягкого свечения.
 func createLightImage() *ebiten.Image {
-	size := 600
+	size := 400 // Уменьшили размер света
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -145,9 +131,10 @@ func createLightImage() *ebiten.Image {
 
 			if dist < center {
 				alpha := 1.0 - (dist / center)
-				// Возводим в степень, чтобы края были максимально мягкими и прозрачными
-				alpha = math.Pow(alpha, 3.0)
-				img.Set(x, y, color.RGBA{R: 200, G: 255, B: 255, A: uint8(alpha * 255)})
+				alpha = math.Pow(alpha, 3.0) // Делаем края еще более прозрачными
+
+				// Теплый, приглушенный свет
+				img.Set(x, y, color.RGBA{R: 255, G: 240, B: 200, A: uint8(alpha * 80)})
 			}
 		}
 	}
