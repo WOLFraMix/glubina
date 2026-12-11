@@ -21,19 +21,29 @@ type Particle struct {
 	alpha uint8
 }
 
+// Monster описывает подводное существо.
+type Monster struct {
+	x, y   float64
+	vx, vy float64
+	radius float32
+	isLure bool // имеет ли приманку (светится)
+}
+
 type Game struct {
-	scrollY    float64
-	submarineY float64
-	velocity   float64
-	lightOn    bool
-	particles  []Particle
-	lightImage *ebiten.Image
+	scrollY      float64
+	subX, subY   float64
+	subVX, subVY float64
+	lightOn      bool
+	particles    []Particle
+	monsters     []Monster
+	lightImage   *ebiten.Image
 }
 
 func NewGame() *Game {
 	g := &Game{
-		// Батискаф теперь в верхней трети экрана (примерно 320px от верха)
-		submarineY: ScreenHeight / 3,
+		// Батискаф стартует по центру
+		subX:       float64(ScreenWidth / 2),
+		subY:       float64(ScreenHeight / 2),
 		lightImage: createLightImage(),
 	}
 
@@ -50,53 +60,102 @@ func NewGame() *Game {
 }
 
 func (g *Game) Update() error {
-	// Управление
-	thrust := ebiten.IsKeyPressed(ebiten.KeySpace)                                   // Газ (вниз)
-	brake := ebiten.IsKeyPressed(ebiten.KeyS) || ebiten.IsKeyPressed(ebiten.KeyDown) // Тормоз (вверх/замедление)
+	// Плавное управление (WASD)
+	const accel = 0.5
+	const friction = 0.92
+
+	if ebiten.IsKeyPressed(ebiten.KeyW) {
+		g.subVY -= accel
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyS) {
+		g.subVY += accel
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyA) {
+		g.subVX -= accel
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyD) {
+		g.subVX += accel
+	}
+
+	// Сопротивление воды (затухание скорости)
+	g.subVX *= friction
+	g.subVY *= friction
+
+	// Обновление позиции
+	g.subX += g.subVX
+	g.subY += g.subVY
+
+	// Ограничиваем движение рамками экрана (чтобы не улететь)
+	if g.subX < 40 {
+		g.subX = 40
+		g.subVX = 0
+	}
+	if g.subX > ScreenWidth-40 {
+		g.subX = ScreenWidth - 40
+		g.subVX = 0
+	}
+	if g.subY < 100 {
+		g.subY = 100
+		g.subVY = 0
+	}
+	if g.subY > ScreenHeight-150 {
+		g.subY = ScreenHeight - 150
+		g.subVY = 0
+	}
+
+	// Прожектор
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
-	// Физика скорости
-	if thrust {
-		g.velocity += 0.2 // Разгон
-	} else if brake {
-		g.velocity -= 0.4 // Резкое торможение (даже в минус, чтобы всплыть)
-	} else {
-		// Плавное возвращение к базовой скорости, если ничего не нажато
-		if g.velocity > 2.0 {
-			g.velocity -= 0.05
-		} else if g.velocity < 2.0 {
-			g.velocity += 0.05
-		}
-	}
-
-	// Ограничиваем скорость (от легкого всплытия до максимального погружения)
-	if g.velocity < -2.0 {
-		g.velocity = -2.0
-	}
-	if g.velocity > 10.0 {
-		g.velocity = 10.0
-	}
-
-	g.scrollY += g.velocity
-
-	// Визуальное движение батискафа на экране
-	// При разгоне он "проваливается" вниз, при торможении — поднимается вверх
-	targetY := float64(ScreenHeight / 3) // Базовая позиция
-	if thrust {
-		targetY = float64(ScreenHeight / 2) // Опускается при разгоне
-	} else if brake {
-		targetY = float64(ScreenHeight / 6) // Поднимается при торможении
-	}
-
-	// Плавно интерполируем позицию к целевой
-	g.submarineY += (targetY - g.submarineY) * 0.1
+	// Фон всегда медленно плывет вниз (мы погружаемся)
+	g.scrollY += 2.0
 
 	// Обновление пузырьков
 	for i := range g.particles {
-		g.particles[i].y -= g.particles[i].speed + g.velocity*0.5
+		g.particles[i].y -= g.particles[i].speed + 2.0
 		if g.particles[i].y < -10 {
 			g.particles[i].y = ScreenHeight + 10
 			g.particles[i].x = rand.Float64() * ScreenWidth
+		}
+	}
+
+	// --- СПАВН И ЛОГИКА МОНСТРОВ ---
+	// Шанс спавна нового монстра каждый кадр
+	if rand.Float64() < 0.02 {
+		g.monsters = append(g.monsters, Monster{
+			x:      rand.Float64() * ScreenWidth,
+			y:      -100,                       // Появляется над экраном
+			vx:     (rand.Float64() - 0.5) * 2, // Случайное горизонтальное движение
+			vy:     2.0 + rand.Float64()*2.0,
+			radius: 15 + rand.Float32()*15,
+			isLure: rand.Float64() < 0.5, // 50% шанс, что монстр светится
+		})
+	}
+
+	// Обновление монстров
+	for i := 0; i < len(g.monsters); i++ {
+		m := &g.monsters[i]
+		m.y += m.vy
+		m.x += m.vx
+
+		// Механика страха перед светом
+		if m.isLure && g.lightOn {
+			// Расстояние от батискафа до монстра
+			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
+			if dist < 150 { // Если монстр в радиусе света
+				// Он пугается и уплывает (в сторону и вверх)
+				if m.x < g.subX {
+					m.vx -= 0.5
+				} else {
+					m.vx += 0.5
+				}
+				m.vy += 0.5
+			}
+		}
+
+		// Удаляем, если улетел далеко за экран
+		if m.y > ScreenHeight+150 || m.x < -150 || m.x > ScreenWidth+150 {
+			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
+			i--
 		}
 	}
 
@@ -105,9 +164,7 @@ func (g *Game) Update() error {
 
 func (g *Game) Draw(screen *ebiten.Image) {
 	// 1. Фон
-	depth := g.scrollY / 100.0
-	bgB := math.Max(15, 80-depth) // Темнеет с глубиной
-	screen.Fill(color.RGBA{R: 5, G: 10, B: uint8(bgB), A: 255})
+	screen.Fill(color.RGBA{R: 5, G: 10, B: 25, A: 255})
 
 	// 2. Пузырьки
 	for _, p := range g.particles {
@@ -115,26 +172,33 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		vector.DrawFilledCircle(screen, float32(p.x), float32(p.y), p.size, c, true)
 	}
 
-	// 3. Батискаф
-	cx := float32(ScreenWidth) / 2
-	cy := float32(g.submarineY)
+	// 3. Монстры
+	for _, m := range g.monsters {
+		if m.isLure {
+			// Светящийся монстр (принимает нас за своего/боится)
+			vector.DrawFilledCircle(screen, float32(m.x), float32(m.y), m.radius, color.RGBA{20, 60, 40, 200}, true)
+			// Светящаяся приманка
+			vector.DrawFilledCircle(screen, float32(m.x), float32(m.y)-m.radius, 6, color.RGBA{100, 255, 150, 255}, true)
+		} else {
+			// Темный монстр (опасен, не боится света)
+			vector.DrawFilledCircle(screen, float32(m.x), float32(m.y), m.radius, color.RGBA{80, 20, 20, 220}, true)
+		}
+	}
 
-	// Корпус
+	// 4. Батискаф (теперь рисуется на основе g.subX и g.subY)
+	cx := float32(g.subX)
+	cy := float32(g.subY)
+
 	vector.DrawFilledCircle(screen, cx, cy, 30, color.RGBA{R: 60, G: 70, B: 90, A: 255}, true)
-	// Иллюминатор
 	vector.DrawFilledCircle(screen, cx, cy-5, 14, color.RGBA{R: 120, G: 200, B: 255, A: 255}, true)
-	// Двигатель
 	vector.FillRect(screen, cx-15, cy+20, 30, 15, color.RGBA{R: 40, G: 50, B: 70, A: 255}, true)
 
-	// 4. Мягкий прожектор
+	// 5. Мягкий прожектор вокруг батискафа
 	if g.lightOn {
 		op := &ebiten.DrawImageOptions{}
-		// ИСПОЛЬЗУЕМ АДДИТИВНОЕ СМЕШИВАНИЕ (свет складывается с тьмой)
 		op.Blend = ebiten.BlendLighter
-		op.ColorScale.ScaleAlpha(0.6) // Делаем свет полупрозрачным (60% от яркости)
-
-		// Позиционируем свет так, чтобы он светил вперед и немного вниз
-		op.GeoM.Translate(float64(cx)-250, float64(cy)-150)
+		// Центрируем свет ровно на батискафе (размер картинки 250x250)
+		op.GeoM.Translate(float64(cx)-125, float64(cy)-125)
 		screen.DrawImage(g.lightImage, op)
 	}
 }
@@ -145,7 +209,7 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 
 // createLightImage создает мягкий радиальный градиент.
 func createLightImage() *ebiten.Image {
-	size := 500
+	size := 250 // Уменьшили размер
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -156,13 +220,12 @@ func createLightImage() *ebiten.Image {
 			dist := math.Sqrt(dx*dx + dy*dy)
 
 			if dist < center {
-				// Чем дальше от центра, тем прозрачнее
 				alpha := 1.0 - (dist / center)
-				alpha = math.Pow(alpha, 2.5) // Степень делает края еще более мягкими
+				// Возводим в 4-ю степень для максимального рассеивания (мягкие края)
+				alpha = math.Pow(alpha, 4.0)
 
-				// Цвет: холодный, слегка зеленовато-голубой (как у галогеновой лампы)
-				// Мы задаем белый цвет, но с разной прозрачностью, чтобы BlendLighter работал корректно
-				img.Set(x, y, color.RGBA{R: 200, G: 255, B: 255, A: uint8(alpha * 255)})
+				// Голубоватый оттенок, яркость снижена для атмосферности
+				img.Set(x, y, color.RGBA{R: 150, G: 230, B: 255, A: uint8(alpha * 150)})
 			}
 		}
 	}
