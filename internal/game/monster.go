@@ -20,32 +20,45 @@ type Monster struct {
 }
 
 func (g *Game) SpawnMonster() {
-	// Шанс Удильщика зависит от зоны (в бездне их больше)
-	anglerChance := 0.1
-	if g.scrollY/10 > 500 {
-		anglerChance = 0.4
-	}
+	// Удильщик: спавним только если на экране их нет
+	if rand.Float64() < 0.1 {
+		hasAngler := false
+		for _, m := range g.monsters {
+			if m.isAngler {
+				hasAngler = true
+				break
+			}
+		}
 
-	if rand.Float64() < anglerChance {
-		g.monsters = append(g.monsters, Monster{
-			x:        rand.Float64() * ScreenWidth,
-			y:        ScreenHeight + 100,
-			vx:       0,
-			vy:       -0.1,
-			radius:   50,
-			isLure:   true,
-			shape:    2,
-			scared:   false,
-			isAngler: true,
-		})
+		if !hasAngler {
+			// Удильщик появляется с края и плывет вбок
+			vx := 1.0
+			x := -100.0
+			if rand.Float64() < 0.5 {
+				vx = -1.0
+				x = float64(ScreenWidth) + 100
+			}
+
+			g.monsters = append(g.monsters, Monster{
+				x:        x,
+				y:        200 + rand.Float64()*400, // Появляется в средних слоях
+				vx:       vx,
+				vy:       0,
+				radius:   50,
+				isLure:   true,
+				shape:    2,
+				scared:   false,
+				isAngler: true,
+			})
+		}
 		return
 	}
 
 	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*35
 
 	m := Monster{
-		x:        rand.Float64() * ScreenWidth,
-		y:        ScreenHeight + 50,
+		x:        rand.Float64() * float64(ScreenWidth),
+		y:        float64(ScreenHeight + 50),
 		vx:       (rand.Float64() - 0.5) * 0.3,
 		vy:       -0.3 - rand.Float64()*0.7,
 		radius:   randomSize,
@@ -61,19 +74,12 @@ func (g *Game) updateMonsters() {
 	for i := 0; i < len(g.monsters); i++ {
 		m := &g.monsters[i]
 
-		speedMult := 1.0
-
 		if m.isAngler {
-			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-			if dist < 250 && !m.scared {
-				angle := math.Atan2(g.subY-m.y, g.subX-m.x)
-				m.vx = math.Cos(angle) * 4.0
-				m.vy = math.Sin(angle) * 4.0
-				m.scared = true
-			} else if !m.scared {
-				m.y += m.vy
-			}
+			// Удильщик просто плывет по прямой
+			m.x += m.vx
 		} else {
+			// Обычные рыбы
+			speedMult := 1.0
 			if m.scared {
 				speedMult = 2.0
 				m.vy = -1.5
@@ -82,9 +88,10 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			if m.isLure && g.lightOn && !m.isAngler {
+			// Свет пугает
+			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-				if dist < 100 {
+				if dist < 120 {
 					m.scared = true
 					if m.x < g.subX {
 						m.vx -= 0.1
@@ -92,7 +99,7 @@ func (g *Game) updateMonsters() {
 						m.vx += 0.1
 					}
 				}
-			} else if !m.isAngler {
+			} else {
 				m.scared = false
 			}
 		}
@@ -103,9 +110,8 @@ func (g *Game) updateMonsters() {
 			if g.iFrames <= 0 {
 				damage := int(m.radius/3) + 4
 				if m.isAngler {
-					damage = 50
+					damage = 40
 				}
-
 				g.HP -= damage
 				g.iFrames = 45
 				PlayHitSound()
@@ -118,7 +124,8 @@ func (g *Game) updateMonsters() {
 			g.subVY -= math.Sin(angle) * 1.5
 		}
 
-		if m.y < -200 || m.x < -200 || m.x > ScreenWidth+200 {
+		// Удаление
+		if m.y < -200 || m.x < -200 || m.x > float64(ScreenWidth)+200 {
 			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
 			i--
 		}
@@ -131,19 +138,20 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 		y := float32(m.y)
 		r := m.radius
 
-		if g.sonarTimer > 0 {
+		// 1. Сонар рисует контур, если волна накрыла рыбу
+		if g.sonarTimer > 0 && math.Abs(dist(m.x, m.y, g.subX, g.subY)-g.sonarRadius) < 50 {
 			sonarColor := color.RGBA{0, 255, 255, 255}
 			if m.isAngler {
 				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
-				vector.StrokeLine(screen, x, y-r, x+20, y-r-40, 2, sonarColor, true)
 			} else if m.shape == 0 {
 				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
 			} else {
 				vector.StrokeRect(screen, x-r/2, y-r*2, r, r*4, 2, sonarColor, true)
 			}
-			continue
+			continue // Если сонар накрыл, рисуем только контур
 		}
 
+		// 2. Обычная отрисовка
 		baseColor := color.RGBA{80, 20, 20, 200}
 		if m.isLure {
 			baseColor = color.RGBA{20, 60, 40, 200}
@@ -154,14 +162,11 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 
 		if m.isAngler {
 			vector.FillCircle(screen, x, y, r, color.RGBA{30, 10, 10, 255}, true)
-
-			// Пасть (ИСПРАВЛЕНО: правильные типы float32)
 			var mouthPath vector.Path
 			mouthPath.MoveTo(x-r*0.8, y-r*0.2)
 			mouthPath.LineTo(x+r*0.8, y-r*0.2)
 			mouthPath.LineTo(x, y+r*0.8)
 			mouthPath.Close()
-
 			drawOp := &vector.DrawPathOptions{}
 			drawOp.AntiAlias = true
 			drawOp.ColorScale.ScaleWithColor(color.RGBA{60, 0, 0, 255})
@@ -181,4 +186,9 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 			}
 		}
 	}
+}
+
+// Вспомогательная функция для расстояния
+func dist(x1, y1, x2, y2 float64) float64 {
+	return math.Hypot(x2-x1, y2-y1)
 }

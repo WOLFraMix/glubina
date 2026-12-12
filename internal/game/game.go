@@ -6,6 +6,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 const (
@@ -31,17 +32,19 @@ type Game struct {
 
 	sonarTimer    int
 	sonarCooldown int
+	sonarRadius   float64 // Радиус расходящейся волны
 
 	particles []Particle
 	monsters  []Monster
 	items     []Item
 	schools   []School
+	fogs      []DarkFog // Тёмная дымка
 
 	lightImage *ebiten.Image
 }
 
 func NewGame() *Game {
-	vignetteImage = CreateVignette() // Инициализируем виньетку
+	vignetteImage = CreateVignette()
 	g := &Game{
 		state:      StateMenu,
 		lightImage: CreateLightImage(),
@@ -62,9 +65,11 @@ func (g *Game) Reset() {
 	g.iFrames = 0
 	g.sonarTimer = 0
 	g.sonarCooldown = 0
+	g.sonarRadius = 0
 	g.monsters = nil
 	g.items = nil
 	g.schools = nil
+	g.fogs = nil
 
 	g.particles = nil
 	for i := 0; i < 60; i++ {
@@ -95,8 +100,11 @@ func (g *Game) updatePlaying() {
 	if g.iFrames > 0 {
 		g.iFrames--
 	}
+
+	// Логика сонара
 	if g.sonarTimer > 0 {
 		g.sonarTimer--
+		g.sonarRadius += 8.0 // Волна расходится
 	}
 	if g.sonarCooldown > 0 {
 		g.sonarCooldown--
@@ -108,7 +116,8 @@ func (g *Game) updatePlaying() {
 	}
 
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
-		g.sonarTimer = 90
+		g.sonarTimer = 60  // Волна живет 1 секунду
+		g.sonarRadius = 40 // Начинается от батискафа
 		g.sonarCooldown = 240
 	}
 
@@ -116,20 +125,20 @@ func (g *Game) updatePlaying() {
 	g.updateSubmarine()
 	g.updateMonsters()
 	g.updateItems()
-	g.updateSchools() // Обновляем стаи
+	g.updateSchools()
+	g.updateFogs()
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 
-	// СПАВН ЗАВИСИТ ОТ ЗОНЫ
 	depth := g.scrollY / 10
 	monsterRate := 0.008
-	itemRate := 0.004
+	itemRate := 0.0015 // БАЛЛОНЫ СТАЛИ РЕЖЕ
 
 	if depth > 200 && depth < 500 {
-		monsterRate = 0.015 // В сумеречной зоне больше рыб
+		monsterRate = 0.015
 	} else if depth >= 500 {
-		monsterRate = 0.025 // В бездне их очень много
-		itemRate = 0.003    // Кислорода меньше
+		monsterRate = 0.025
+		itemRate = 0.001 // В бездне еще реже
 	}
 
 	if rand.Float64() < monsterRate {
@@ -140,7 +149,12 @@ func (g *Game) updatePlaying() {
 	}
 	if rand.Float64() < 0.005 {
 		g.SpawnSchool()
-	} // Стаи спавним везде
+	}
+
+	// Спавн тумана
+	if rand.Float64() < 0.003 {
+		g.SpawnFog()
+	}
 
 	if g.HP <= 0 {
 		g.state = StateGameOver
@@ -167,25 +181,31 @@ func (g *Game) Draw(screen *ebiten.Image) {
 func (g *Game) drawPlaying(screen *ebiten.Image) {
 	depth := g.scrollY / 10
 
-	// ЦВЕТА ЗОН
 	if depth < 200 {
-		// Светлая зона
 		screen.Fill(color.RGBA{10, 25, 50, 255})
 	} else if depth < 500 {
-		// Сумеречная
 		screen.Fill(color.RGBA{5, 10, 25, 255})
 	} else {
-		// Бездна (почти черный, с едва заметным фиолетовым)
 		screen.Fill(color.RGBA{2, 0, 5, 255})
 	}
 
 	g.drawParticles(screen)
-	g.drawSchools(screen) // Стаи
+	g.drawSchools(screen)
 	g.drawItems(screen)
 	g.drawMonsters(screen)
+
+	// ТУМАН РИСУЕТСЯ ПОВЕРХ МОНСТРОВ, ЧТОБЫ СКРЫВАТЬ ИХ
+	g.drawFogs(screen)
+
 	g.drawSubmarine(screen)
 	g.drawLight(screen)
-	g.drawEffects(screen) // Виньетка и трещины
+
+	// Рисуем волну сонара (видимое кольцо)
+	if g.sonarTimer > 0 {
+		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), float32(g.sonarRadius), 2, color.RGBA{0, 255, 255, 150}, true)
+	}
+
+	g.drawEffects(screen)
 	g.drawHUD(screen)
 }
 

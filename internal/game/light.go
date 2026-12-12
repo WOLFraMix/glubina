@@ -8,7 +8,7 @@ import (
 )
 
 func CreateLightImage() *ebiten.Image {
-	size := 200 // Компактный размер (радиус 100)
+	size := 300
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -20,12 +20,13 @@ func CreateLightImage() *ebiten.Image {
 
 			if dist < center {
 				normDist := dist / center
-				// Степень 7.0 делает свет очень узким и резко затухающим к краям
-				alpha := 1.0 - normDist
-				alpha = math.Pow(alpha, 7.0)
 
-				// Очень мягкий, теплый свет. Яркость низкая (60 из 255).
-				img.Set(x, y, color.RGBA{R: 255, G: 240, B: 200, A: uint8(alpha * 60)})
+				// Очень крутое затухание
+				alpha := 1.0 - normDist
+				alpha = math.Pow(alpha, 4.0)
+
+				// Убрали BlendLighter, оставили просто мягкий полупрозрачный свет
+				img.Set(x, y, color.RGBA{R: 255, G: 240, B: 200, A: uint8(alpha * 45)})
 			}
 		}
 	}
@@ -35,10 +36,8 @@ func CreateLightImage() *ebiten.Image {
 func (g *Game) drawLight(screen *ebiten.Image) {
 	if g.lightOn {
 		op := &ebiten.DrawImageOptions{}
-		// Используем стандартное смешивание! (Без BlendLighter)
-		// Свет будет мягко ложиться поверх темноты, не выжигая экран.
-
-		op.GeoM.Translate(g.subX-100, g.subY-100)
+		// НИКАКОГО BlendLighter. Просто рисуем картинку.
+		op.GeoM.Translate(g.subX-150, g.subY-150)
 		screen.DrawImage(g.lightImage, op)
 	}
 }
