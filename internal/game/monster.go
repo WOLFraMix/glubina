@@ -10,13 +10,14 @@ import (
 )
 
 type Monster struct {
-	x, y     float64
-	vx, vy   float64
-	radius   float32
-	isLure   bool
-	shape    int
-	scared   bool
-	isAngler bool
+	x, y          float64
+	vx, vy        float64
+	radius        float32
+	isLure        bool
+	shape         int
+	scared        bool
+	isAngler      bool
+	sonarHitTimer int // Таймер, показывающий, что рыба попала под сонар
 }
 
 func (g *Game) SpawnMonster() {
@@ -31,7 +32,6 @@ func (g *Game) SpawnMonster() {
 		}
 
 		if !hasAngler {
-			// Удильщик появляется с края и плывет вбок
 			vx := 1.0
 			x := -100.0
 			if rand.Float64() < 0.5 {
@@ -41,7 +41,7 @@ func (g *Game) SpawnMonster() {
 
 			g.monsters = append(g.monsters, Monster{
 				x:        x,
-				y:        200 + rand.Float64()*400, // Появляется в средних слоях
+				y:        200 + rand.Float64()*400,
 				vx:       vx,
 				vy:       0,
 				radius:   50,
@@ -74,11 +74,14 @@ func (g *Game) updateMonsters() {
 	for i := 0; i < len(g.monsters); i++ {
 		m := &g.monsters[i]
 
+		// Уменьшаем таймер сонара
+		if m.sonarHitTimer > 0 {
+			m.sonarHitTimer--
+		}
+
 		if m.isAngler {
-			// Удильщик просто плывет по прямой
 			m.x += m.vx
 		} else {
-			// Обычные рыбы
 			speedMult := 1.0
 			if m.scared {
 				speedMult = 2.0
@@ -88,7 +91,6 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			// Свет пугает
 			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 				if dist < 120 {
@@ -104,7 +106,6 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
-		// Столкновения
 		dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 		if dist < float64(40+m.radius) {
 			if g.iFrames <= 0 {
@@ -124,7 +125,6 @@ func (g *Game) updateMonsters() {
 			g.subVY -= math.Sin(angle) * 1.5
 		}
 
-		// Удаление
 		if m.y < -200 || m.x < -200 || m.x > float64(ScreenWidth)+200 {
 			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
 			i--
@@ -132,26 +132,13 @@ func (g *Game) updateMonsters() {
 	}
 }
 
+// Отрисовка монстров (без контуров сонара, контуры будут поверх тумана)
 func (g *Game) drawMonsters(screen *ebiten.Image) {
 	for _, m := range g.monsters {
 		x := float32(m.x)
 		y := float32(m.y)
 		r := m.radius
 
-		// 1. Сонар рисует контур, если волна накрыла рыбу
-		if g.sonarTimer > 0 && math.Abs(dist(m.x, m.y, g.subX, g.subY)-g.sonarRadius) < 50 {
-			sonarColor := color.RGBA{0, 255, 255, 255}
-			if m.isAngler {
-				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
-			} else if m.shape == 0 {
-				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
-			} else {
-				vector.StrokeRect(screen, x-r/2, y-r*2, r, r*4, 2, sonarColor, true)
-			}
-			continue // Если сонар накрыл, рисуем только контур
-		}
-
-		// 2. Обычная отрисовка
 		baseColor := color.RGBA{80, 20, 20, 200}
 		if m.isLure {
 			baseColor = color.RGBA{20, 60, 40, 200}
@@ -186,9 +173,4 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 			}
 		}
 	}
-}
-
-// Вспомогательная функция для расстояния
-func dist(x1, y1, x2, y2 float64) float64 {
-	return math.Hypot(x2-x1, y2-y1)
 }

@@ -2,6 +2,7 @@ package game
 
 import (
 	"image/color"
+	"math"
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -32,13 +33,13 @@ type Game struct {
 
 	sonarTimer    int
 	sonarCooldown int
-	sonarRadius   float64 // Радиус расходящейся волны
+	sonarRadius   float64
 
 	particles []Particle
 	monsters  []Monster
 	items     []Item
 	schools   []School
-	fogs      []DarkFog // Тёмная дымка
+	fogs      []DarkFog
 
 	lightImage *ebiten.Image
 }
@@ -101,10 +102,19 @@ func (g *Game) updatePlaying() {
 		g.iFrames--
 	}
 
-	// Логика сонара
 	if g.sonarTimer > 0 {
 		g.sonarTimer--
-		g.sonarRadius += 8.0 // Волна расходится
+		g.sonarRadius += 10.0
+
+		// Проверяем, кого накрыла волна сонара
+		for i := range g.monsters {
+			m := &g.monsters[i]
+			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
+			// Если волна пересеклась с рыбой
+			if math.Abs(dist-g.sonarRadius) < 40 {
+				m.sonarHitTimer = 120 // Оставляем контур на 2 секунды
+			}
+		}
 	}
 	if g.sonarCooldown > 0 {
 		g.sonarCooldown--
@@ -116,8 +126,8 @@ func (g *Game) updatePlaying() {
 	}
 
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
-		g.sonarTimer = 60  // Волна живет 1 секунду
-		g.sonarRadius = 40 // Начинается от батискафа
+		g.sonarTimer = 60
+		g.sonarRadius = 40
 		g.sonarCooldown = 240
 	}
 
@@ -132,13 +142,13 @@ func (g *Game) updatePlaying() {
 
 	depth := g.scrollY / 10
 	monsterRate := 0.008
-	itemRate := 0.0015 // БАЛЛОНЫ СТАЛИ РЕЖЕ
+	itemRate := 0.0015
 
 	if depth > 200 && depth < 500 {
 		monsterRate = 0.015
 	} else if depth >= 500 {
 		monsterRate = 0.025
-		itemRate = 0.001 // В бездне еще реже
+		itemRate = 0.001
 	}
 
 	if rand.Float64() < monsterRate {
@@ -151,8 +161,7 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	// Спавн тумана
-	if rand.Float64() < 0.003 {
+	if rand.Float64() < 0.004 {
 		g.SpawnFog()
 	}
 
@@ -189,24 +198,51 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{2, 0, 5, 255})
 	}
 
+	// 1. Фон и рыбки (обычные)
 	g.drawParticles(screen)
 	g.drawSchools(screen)
 	g.drawItems(screen)
 	g.drawMonsters(screen)
 
-	// ТУМАН РИСУЕТСЯ ПОВЕРХ МОНСТРОВ, ЧТОБЫ СКРЫВАТЬ ИХ
-	g.drawFogs(screen)
-
+	// 2. Батискаф и его свет
 	g.drawSubmarine(screen)
 	g.drawLight(screen)
 
-	// Рисуем волну сонара (видимое кольцо)
-	if g.sonarTimer > 0 {
-		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), float32(g.sonarRadius), 2, color.RGBA{0, 255, 255, 150}, true)
-	}
+	// 3. ТУМАН (скрывает всё, включая батискаф)
+	g.drawFogs(screen)
 
+	// 4. ЭФФЕКТЫ СОН��РА (поверх тумана)
+	g.drawSonarOverlays(screen)
+
+	// 5. Виньетка и HUD
 	g.drawEffects(screen)
 	g.drawHUD(screen)
+}
+
+// Отрисовка контуров и кольца сонара ПОВЕРХ всего
+func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
+	// Расходящееся кольцо
+	if g.sonarTimer > 0 {
+		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), float32(g.sonarRadius), 2, color.RGBA{0, 255, 255, 100}, true)
+	}
+
+	// Контуры рыб
+	for _, m := range g.monsters {
+		if m.sonarHitTimer > 0 {
+			x := float32(m.x)
+			y := float32(m.y)
+			r := m.radius
+			sonarColor := color.RGBA{0, 255, 255, 255}
+
+			if m.isAngler {
+				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
+			} else if m.shape == 0 {
+				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
+			} else {
+				vector.StrokeRect(screen, x-r/2, y-r*2, r, r*4, 2, sonarColor, true)
+			}
+		}
+	}
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
