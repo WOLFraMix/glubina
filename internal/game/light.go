@@ -8,7 +8,7 @@ import (
 )
 
 func CreateLightImage() *ebiten.Image {
-	size := 300 // Радиус 150
+	size := 300
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -20,14 +20,11 @@ func CreateLightImage() *ebiten.Image {
 
 			if dist < center {
 				normDist := dist / center
-
-				// Очень плавное затухание к краям
 				alpha := 1.0 - normDist
 				alpha = math.Pow(alpha, 3.0)
 
-				// ВАЖНО: Синий канал (B) равен 0. При BlendLighter это даст
-				// красивый желто-оранжевый свет, а не белый.
-				img.Set(x, y, color.RGBA{R: 255, G: 180, B: 0, A: uint8(alpha * 150)})
+				// Сделали еще прозрачнее (было 150, стало 80)
+				img.Set(x, y, color.RGBA{R: 255, G: 180, B: 0, A: uint8(alpha * 80)})
 			}
 		}
 	}

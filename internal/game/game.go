@@ -27,6 +27,7 @@ type Game struct {
 	subX, subY   float64
 	subVX, subVY float64
 	lightOn      bool
+	lightOnTimer int // Таймер непрерывного горения света
 	HP           int
 	O2           float64
 	iFrames      int
@@ -34,12 +35,14 @@ type Game struct {
 	sonarTimer    int
 	sonarCooldown int
 	sonarRadius   float64
+	subSonarTimer int // Таймер подсветки самого батискафа
 
 	particles []Particle
 	monsters  []Monster
 	items     []Item
 	schools   []School
 	fogs      []DarkFog
+	walls     []Wall // Пещеры
 
 	lightImage *ebiten.Image
 }
@@ -64,13 +67,16 @@ func (g *Game) Reset() {
 	g.HP = 100
 	g.O2 = 100
 	g.iFrames = 0
+	g.lightOnTimer = 0
 	g.sonarTimer = 0
 	g.sonarCooldown = 0
 	g.sonarRadius = 0
+	g.subSonarTimer = 0
 	g.monsters = nil
 	g.items = nil
 	g.schools = nil
 	g.fogs = nil
+	g.walls = nil
 
 	g.particles = nil
 	for i := 0; i < 60; i++ {
@@ -101,28 +107,59 @@ func (g *Game) updatePlaying() {
 	if g.iFrames > 0 {
 		g.iFrames--
 	}
+	if g.sonarCooldown > 0 {
+		g.sonarCooldown--
+	}
+	if g.subSonarTimer > 0 {
+		g.subSonarTimer--
+	}
 
+	// Логика света и удильщика
+	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+	if g.lightOn {
+		g.lightOnTimer++
+		// Спавним удильщика, если светим и его еще нет
+		hasAngler := false
+		for _, m := range g.monsters {
+			if m.isAngler {
+				hasAngler = true
+				break
+			}
+		}
+		if !hasAngler && g.lightOnTimer > 60 && rand.Float64() < 0.05 {
+			// Удильщик появляется с края
+			vx := 1.0
+			x := -100.0
+			if rand.Float64() < 0.5 {
+				vx = -1.0
+				x = float64(ScreenWidth) + 100
+			}
+			g.monsters = append(g.monsters, Monster{
+				x: x, y: rand.Float64() * 400, vx: vx, vy: 0,
+				radius: 50, isLure: true, shape: 2, isAngler: true,
+			})
+		}
+	} else {
+		g.lightOnTimer = 0 // Сброс таймера, если свет выключили
+	}
+
+	// Сонар
 	if g.sonarTimer > 0 {
 		g.sonarTimer--
 		g.sonarRadius += 10.0
 
-		// Проверяем, кого накрыла волна сонара
+		// Если волна накрыла батискаф (начало волны), подсвечиваем его
+		if g.sonarRadius < 50 && g.subSonarTimer == 0 {
+			g.subSonarTimer = 120
+		}
+
 		for i := range g.monsters {
 			m := &g.monsters[i]
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-			// Если волна пересеклась с рыбой
 			if math.Abs(dist-g.sonarRadius) < 40 {
-				m.sonarHitTimer = 120 // Оставляем контур на 2 секунды
+				m.sonarHitTimer = 120
 			}
 		}
-	}
-	if g.sonarCooldown > 0 {
-		g.sonarCooldown--
-	}
-
-	g.O2 -= 0.03
-	if g.O2 <= 0 {
-		g.HP = 0
 	}
 
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
@@ -131,19 +168,24 @@ func (g *Game) updatePlaying() {
 		g.sonarCooldown = 240
 	}
 
+	g.O2 -= 0.03
+	if g.O2 <= 0 {
+		g.HP = 0
+	}
+
 	g.scrollY += 0.5
 	g.updateSubmarine()
 	g.updateMonsters()
 	g.updateItems()
 	g.updateSchools()
 	g.updateFogs()
-
-	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
+	g.updateWalls()
 
 	depth := g.scrollY / 10
+
+	// СПАВН
 	monsterRate := 0.008
 	itemRate := 0.0015
-
 	if depth > 200 && depth < 500 {
 		monsterRate = 0.015
 	} else if depth >= 500 {
@@ -161,8 +203,14 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	if rand.Float64() < 0.004 {
+	// ТУМАН: теперь очень редкий (0.0005 вместо 0.004)
+	if rand.Float64() < 0.0005 {
 		g.SpawnFog()
+	}
+
+	// ПЕЩЕРЫ: появляются только после 500 метров
+	if depth > 500 && rand.Float64() < 0.01 {
+		g.SpawnWall()
 	}
 
 	if g.HP <= 0 {
@@ -198,35 +246,40 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{2, 0, 5, 255})
 	}
 
-	// 1. Фон и рыбки (обычные)
+	// 1. Мир (фон, частицы, стены, рыбы, предметы)
 	g.drawParticles(screen)
 	g.drawSchools(screen)
+	g.drawWalls(screen) // Стены пещер
 	g.drawItems(screen)
 	g.drawMonsters(screen)
 
-	// 2. Батискаф и его свет
+	// 2. Батискаф
 	g.drawSubmarine(screen)
-	g.drawLight(screen)
 
-	// 3. ТУМАН (скрывает всё, включая батискаф)
+	// 3. Туман (скрывает рыбу и батискаф)
 	g.drawFogs(screen)
 
-	// 4. ЭФФЕКТЫ СОН��РА (поверх тумана)
+	// 4. СВЕТ (рисуется ПОВЕРХ тумана, чтобы рассеивать его)
+	g.drawLight(screen)
+
+	// 5. Сонар (поверх всего)
 	g.drawSonarOverlays(screen)
 
-	// 5. Виньетка и HUD
+	// 6. Виньетка и HUD
 	g.drawEffects(screen)
 	g.drawHUD(screen)
 }
 
-// Отрисовка контуров и кольца сонара ПОВЕРХ всего
 func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
-	// Расходящееся кольцо
 	if g.sonarTimer > 0 {
 		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), float32(g.sonarRadius), 2, color.RGBA{0, 255, 255, 100}, true)
 	}
 
-	// Контуры рыб
+	// Контур батискафа от сонара
+	if g.subSonarTimer > 0 {
+		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 45, 2, color.RGBA{0, 255, 255, 255}, true)
+	}
+
 	for _, m := range g.monsters {
 		if m.sonarHitTimer > 0 {
 			x := float32(m.x)

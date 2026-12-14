@@ -17,45 +17,11 @@ type Monster struct {
 	shape         int
 	scared        bool
 	isAngler      bool
-	sonarHitTimer int // Таймер, показывающий, что рыба попала под сонар
+	sonarHitTimer int
 }
 
 func (g *Game) SpawnMonster() {
-	// Удильщик: спавним только если на экране их нет
-	if rand.Float64() < 0.1 {
-		hasAngler := false
-		for _, m := range g.monsters {
-			if m.isAngler {
-				hasAngler = true
-				break
-			}
-		}
-
-		if !hasAngler {
-			vx := 1.0
-			x := -100.0
-			if rand.Float64() < 0.5 {
-				vx = -1.0
-				x = float64(ScreenWidth) + 100
-			}
-
-			g.monsters = append(g.monsters, Monster{
-				x:        x,
-				y:        200 + rand.Float64()*400,
-				vx:       vx,
-				vy:       0,
-				radius:   50,
-				isLure:   true,
-				shape:    2,
-				scared:   false,
-				isAngler: true,
-			})
-		}
-		return
-	}
-
 	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*35
-
 	m := Monster{
 		x:        rand.Float64() * float64(ScreenWidth),
 		y:        float64(ScreenHeight + 50),
@@ -74,14 +40,33 @@ func (g *Game) updateMonsters() {
 	for i := 0; i < len(g.monsters); i++ {
 		m := &g.monsters[i]
 
-		// Уменьшаем таймер сонара
 		if m.sonarHitTimer > 0 {
 			m.sonarHitTimer--
 		}
 
+		// --- ЛОГИКА УДИЛЬЩИКА ---
 		if m.isAngler {
-			m.x += m.vx
+			if g.lightOn {
+				// Если свет горит, удильщик медленно плывет к игроку
+				angle := math.Atan2(g.subY-m.y, g.subX-m.x)
+				speed := 1.0
+
+				// Если свет горит больше 2 секунд (120 кадров), он ускоряется (агрессия)
+				if g.lightOnTimer > 120 {
+					speed = 3.5
+				}
+
+				m.vx = math.Cos(angle) * speed
+				m.vy = math.Sin(angle) * speed
+				m.x += m.vx
+				m.y += m.vy
+			} else {
+				// Если свет выключен, он теряет цель и просто дрейфует
+				m.x += m.vx * 0.2
+				m.y += m.vy * 0.2
+			}
 		} else {
+			// --- ОБЫЧНЫЕ РЫБЫ ---
 			speedMult := 1.0
 			if m.scared {
 				speedMult = 2.0
@@ -91,9 +76,10 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
+			// РАДИУС СТРАХА ТЕПЕРЬ 150 (как радиус света)
 			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-				if dist < 120 {
+				if dist < 150 {
 					m.scared = true
 					if m.x < g.subX {
 						m.vx -= 0.1
@@ -106,12 +92,13 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
+		// Столкновения (для всех)
 		dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 		if dist < float64(40+m.radius) {
 			if g.iFrames <= 0 {
 				damage := int(m.radius/3) + 4
 				if m.isAngler {
-					damage = 40
+					damage = 50
 				}
 				g.HP -= damage
 				g.iFrames = 45
@@ -125,14 +112,14 @@ func (g *Game) updateMonsters() {
 			g.subVY -= math.Sin(angle) * 1.5
 		}
 
-		if m.y < -200 || m.x < -200 || m.x > float64(ScreenWidth)+200 {
+		// Удаление (удильщик не удаляется, пока не уйдет далеко)
+		if m.y < -300 || m.x < -300 || m.x > float64(ScreenWidth)+300 {
 			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
 			i--
 		}
 	}
 }
 
-// Отрисовка монстров (без контуров сонара, контуры будут поверх тумана)
 func (g *Game) drawMonsters(screen *ebiten.Image) {
 	for _, m := range g.monsters {
 		x := float32(m.x)
