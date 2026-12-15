@@ -38,10 +38,14 @@ func (g *Game) updateFogs() {
 		f := &g.fogs[i]
 		f.x += f.vx
 
+		// ИСПРАВЛЕНО: приводим размеры к float64 для корректного сравнения
+		halfW := float64(f.width) / 2
+		halfH := float64(f.height) / 2
+
 		// Если свет включен и батискаф внутри дымки
 		if g.lightOn {
-			if g.subX > f.x-f.width/2 && g.subX < f.x+f.width/2 &&
-				g.subY > f.y-f.height/2 && g.subY < f.y+f.height/2 {
+			if g.subX > f.x-halfW && g.subX < f.x+halfW &&
+				g.subY > f.y-halfH && g.subY < f.y+halfH {
 				if f.alpha > 5 {
 					f.alpha -= 3 // Дымка рассеивается
 				}
