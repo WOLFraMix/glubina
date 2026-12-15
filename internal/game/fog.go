@@ -29,7 +29,7 @@ func (g *Game) SpawnFog() {
 		width:  float32(400 + rand.Intn(200)),
 		height: float32(300 + rand.Intn(300)),
 		vx:     vx,
-		alpha:  200, // Более плотный туман
+		alpha:  200,
 	})
 }
 
@@ -38,7 +38,18 @@ func (g *Game) updateFogs() {
 		f := &g.fogs[i]
 		f.x += f.vx
 
-		if f.x < -600 || f.x > float64(ScreenWidth)+600 {
+		// Если свет включен и батискаф внутри дымки
+		if g.lightOn {
+			if g.subX > f.x-f.width/2 && g.subX < f.x+f.width/2 &&
+				g.subY > f.y-f.height/2 && g.subY < f.y+f.height/2 {
+				if f.alpha > 5 {
+					f.alpha -= 3 // Дымка рассеивается
+				}
+			}
+		}
+
+		// Удаляем, если ушла за экран или полностью рассеялась
+		if f.x < -600 || f.x > float64(ScreenWidth)+600 || f.alpha <= 5 {
 			g.fogs = append(g.fogs[:i], g.fogs[i+1:]...)
 			i--
 		}
@@ -48,7 +59,6 @@ func (g *Game) updateFogs() {
 func (g *Game) drawFogs(screen *ebiten.Image) {
 	for _, f := range g.fogs {
 		c := color.RGBA{0, 0, 0, f.alpha}
-		// Рисуем несколько кругов, чтобы получилось одно большое пятно
 		vector.FillCircle(screen, float32(f.x), float32(f.y), f.height/2, c, true)
 		vector.FillCircle(screen, float32(f.x)+f.width/4, float32(f.y)-f.height/4, f.height/2, c, true)
 		vector.FillCircle(screen, float32(f.x)-f.width/4, float32(f.y)+f.height/4, f.height/2, c, true)

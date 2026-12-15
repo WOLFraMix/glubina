@@ -23,8 +23,8 @@ func CreateLightImage() *ebiten.Image {
 				alpha := 1.0 - normDist
 				alpha = math.Pow(alpha, 3.0)
 
-				// Сделали еще прозрачнее (было 150, стало 80)
-				img.Set(x, y, color.RGBA{R: 255, G: 180, B: 0, A: uint8(alpha * 80)})
+				// Альфа снижена до 30 (было 80), свет теперь едва заметный
+				img.Set(x, y, color.RGBA{R: 255, G: 180, B: 0, A: uint8(alpha * 30)})
 			}
 		}
 	}

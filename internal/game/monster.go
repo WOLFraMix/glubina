@@ -44,29 +44,25 @@ func (g *Game) updateMonsters() {
 			m.sonarHitTimer--
 		}
 
-		// --- ЛОГИКА УДИЛЬЩИКА ---
 		if m.isAngler {
 			if g.lightOn {
-				// Если свет горит, удильщик медленно плывет к игроку
+				// Атака
 				angle := math.Atan2(g.subY-m.y, g.subX-m.x)
 				speed := 1.0
-
-				// Если свет горит больше 2 секунд (120 кадров), он ускоряется (агрессия)
 				if g.lightOnTimer > 120 {
 					speed = 3.5
 				}
-
 				m.vx = math.Cos(angle) * speed
 				m.vy = math.Sin(angle) * speed
 				m.x += m.vx
 				m.y += m.vy
 			} else {
-				// Если свет выключен, он теряет цель и просто дрейфует
-				m.x += m.vx * 0.2
-				m.y += m.vy * 0.2
+				// Уплывает вверх, если свет выключен
+				m.vy = -3.0
+				m.y += m.vy
+				m.x += m.vx * 0.5
 			}
 		} else {
-			// --- ОБЫЧНЫЕ РЫБЫ ---
 			speedMult := 1.0
 			if m.scared {
 				speedMult = 2.0
@@ -76,7 +72,6 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			// РАДИУС СТРАХА ТЕПЕРЬ 150 (как радиус света)
 			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 				if dist < 150 {
@@ -92,7 +87,6 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
-		// Столкновения (для всех)
 		dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 		if dist < float64(40+m.radius) {
 			if g.iFrames <= 0 {
@@ -112,8 +106,7 @@ func (g *Game) updateMonsters() {
 			g.subVY -= math.Sin(angle) * 1.5
 		}
 
-		// Удаление (удильщик не удаляется, пока не уйдет далеко)
-		if m.y < -300 || m.x < -300 || m.x > float64(ScreenWidth)+300 {
+		if m.y < -200 || m.x < -200 || m.x > float64(ScreenWidth)+200 {
 			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
 			i--
 		}
