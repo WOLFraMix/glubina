@@ -14,24 +14,25 @@ type Wall struct {
 }
 
 func (g *Game) SpawnWall() {
-	// Появляются либо слева, либо справа
-	isLeft := rand.Float64() < 0.5
-	wallWidth := float32(100 + rand.Intn(150))
-	y := float64(ScreenHeight + 200)
+	// Ширина максимум 170 (из 540) — всегда остается проход минимум 370px
+	wallWidth := float32(80 + rand.Intn(90))
+	wallHeight := float32(220 + rand.Intn(160))
+	y := float64(ScreenHeight + 100)
 
+	isLeft := rand.Float64() < 0.5
 	if isLeft {
 		g.walls = append(g.walls, Wall{
-			x:      -50, // Чуть за экраном
+			x:      0,
 			y:      y,
 			width:  wallWidth,
-			height: float32(300 + rand.Intn(300)),
+			height: wallHeight,
 		})
 	} else {
 		g.walls = append(g.walls, Wall{
-			x:      float64(ScreenWidth) - float64(wallWidth) + 50,
+			x:      float64(ScreenWidth) - float64(wallWidth),
 			y:      y,
 			width:  wallWidth,
-			height: float32(300 + rand.Intn(300)),
+			height: wallHeight,
 		})
 	}
 }
@@ -39,22 +40,21 @@ func (g *Game) SpawnWall() {
 func (g *Game) updateWalls() {
 	for i := 0; i < len(g.walls); i++ {
 		w := &g.walls[i]
-		w.y -= 2.0 // Плывут навстречу
+		w.y -= 1.8
 
-		// Столкновение
 		if g.iFrames <= 0 {
 			cx := float32(g.subX)
 			cy := float32(g.subY)
-			subRadius := float32(40)
+			subRadius := float32(35)
 
 			if cx+subRadius > float32(w.x) && cx-subRadius < float32(w.x)+w.width &&
 				cy+subRadius > float32(w.y) && cy-subRadius < float32(w.y)+w.height {
 
-				g.HP -= 25
+				g.HP -= 20
 				g.iFrames = 60
 				PlayHitSound()
 
-				// Отталкиваем игрока от стены
+				// Отталкиваем от стены в сторону прохода
 				if cx < float32(w.x)+w.width/2 {
 					g.subVX -= 4.0
 				} else {
@@ -72,6 +72,8 @@ func (g *Game) updateWalls() {
 
 func (g *Game) drawWalls(screen *ebiten.Image) {
 	for _, w := range g.walls {
-		vector.FillRect(screen, float32(w.x), float32(w.y), w.width, w.height, color.RGBA{15, 15, 20, 255}, true)
+		vector.FillRect(screen, float32(w.x), float32(w.y), w.width, w.height, color.RGBA{15, 15, 22, 255}, true)
+		// Контур скалы чуть светлее, чтобы было видно границу даже в темноте
+		vector.StrokeRect(screen, float32(w.x), float32(w.y), w.width, w.height, 2, color.RGBA{35, 35, 45, 255}, true)
 	}
 }

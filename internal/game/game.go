@@ -37,6 +37,8 @@ type Game struct {
 	sonarRadius   float64
 	subSonarTimer int
 
+	wallCooldown int // Кулдаун спавна скал
+
 	particles []Particle
 	monsters  []Monster
 	items     []Item
@@ -49,6 +51,7 @@ type Game struct {
 
 func NewGame() *Game {
 	vignetteImage = CreateVignette()
+	CreateCracks()
 	g := &Game{
 		state:      StateMenu,
 		lightImage: CreateLightImage(),
@@ -72,6 +75,7 @@ func (g *Game) Reset() {
 	g.sonarCooldown = 0
 	g.sonarRadius = 0
 	g.subSonarTimer = 0
+	g.wallCooldown = 0
 	g.monsters = nil
 	g.items = nil
 	g.schools = nil
@@ -113,6 +117,9 @@ func (g *Game) updatePlaying() {
 	if g.subSonarTimer > 0 {
 		g.subSonarTimer--
 	}
+	if g.wallCooldown > 0 {
+		g.wallCooldown--
+	}
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 	if g.lightOn {
@@ -124,7 +131,7 @@ func (g *Game) updatePlaying() {
 				break
 			}
 		}
-		if !hasAngler && g.lightOnTimer > 60 && rand.Float64() < 0.05 {
+		if !hasAngler && g.lightOnTimer > 60 && rand.Float64() < 0.02 {
 			vx := 1.0
 			x := -100.0
 			if rand.Float64() < 0.5 {
@@ -153,12 +160,11 @@ func (g *Game) updatePlaying() {
 		}
 	}
 
-	// ИСПРАВЛЕНО: Подсветка батискафа теперь срабатывает сразу при нажатии
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
 		g.sonarTimer = 60
 		g.sonarRadius = 40
 		g.sonarCooldown = 240
-		g.subSonarTimer = 120 // Включаем контур батискафа
+		g.subSonarTimer = 120
 	}
 
 	g.O2 -= 0.03
@@ -176,13 +182,13 @@ func (g *Game) updatePlaying() {
 
 	depth := g.scrollY / 10
 
-	monsterRate := 0.008
-	itemRate := 0.0015
+	monsterRate := 0.006
+	itemRate := 0.0018
 	if depth > 200 && depth < 500 {
-		monsterRate = 0.015
+		monsterRate = 0.010
 	} else if depth >= 500 {
-		monsterRate = 0.025
-		itemRate = 0.001
+		monsterRate = 0.014
+		itemRate = 0.0014
 	}
 
 	if rand.Float64() < monsterRate {
@@ -191,16 +197,27 @@ func (g *Game) updatePlaying() {
 	if rand.Float64() < itemRate {
 		g.SpawnItem()
 	}
-	if rand.Float64() < 0.005 {
+	if rand.Float64() < 0.004 {
 		g.SpawnSchool()
 	}
 
-	if rand.Float64() < 0.0005 {
+	if rand.Float64() < 0.0004 {
 		g.SpawnFog()
 	}
 
-	if depth > 500 && rand.Float64() < 0.01 {
-		g.SpawnWall()
+	// Скалы спавним с кулдауном и только если предыдущая не близко
+	if depth > 500 && g.wallCooldown == 0 {
+		lastWallFar := true
+		if len(g.walls) > 0 {
+			last := g.walls[len(g.walls)-1]
+			if last.y > float64(ScreenHeight)-300 {
+				lastWallFar = false
+			}
+		}
+		if lastWallFar {
+			g.SpawnWall()
+			g.wallCooldown = 150 // ~2.5 секунды между скалами
+		}
 	}
 
 	if g.HP <= 0 {
@@ -243,11 +260,8 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	g.drawMonsters(screen)
 
 	g.drawSubmarine(screen)
-
 	g.drawFogs(screen)
-
 	g.drawLight(screen)
-
 	g.drawSonarOverlays(screen)
 
 	g.drawEffects(screen)
@@ -260,7 +274,7 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 	}
 
 	if g.subSonarTimer > 0 {
-		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 45, 2, color.RGBA{0, 255, 255, 255}, true)
+		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 40, 2, color.RGBA{0, 255, 255, 255}, true)
 	}
 
 	for _, m := range g.monsters {

@@ -8,7 +8,7 @@ import (
 )
 
 func CreateLightImage() *ebiten.Image {
-	size := 300
+	size := 240 // Радиус 120
 	img := ebiten.NewImage(size, size)
 	center := float64(size / 2)
 
@@ -23,8 +23,8 @@ func CreateLightImage() *ebiten.Image {
 				alpha := 1.0 - normDist
 				alpha = math.Pow(alpha, 3.0)
 
-				// Альфа снижена до 30 (было 80), свет теперь едва заметный
-				img.Set(x, y, color.RGBA{R: 255, G: 180, B: 0, A: uint8(alpha * 30)})
+				// NRGBA (не premultiplied) + низкая альфа (35)
+				img.Set(x, y, color.NRGBA{R: 255, G: 210, B: 80, A: uint8(alpha * 35)})
 			}
 		}
 	}
@@ -35,7 +35,7 @@ func (g *Game) drawLight(screen *ebiten.Image) {
 	if g.lightOn {
 		op := &ebiten.DrawImageOptions{}
 		op.Blend = ebiten.BlendLighter
-		op.GeoM.Translate(g.subX-150, g.subY-150)
+		op.GeoM.Translate(g.subX-120, g.subY-120)
 		screen.DrawImage(g.lightImage, op)
 	}
 }
