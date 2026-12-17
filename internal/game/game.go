@@ -23,6 +23,7 @@ const (
 
 type Game struct {
 	state        int
+	tick         int
 	scrollY      float64
 	subX, subY   float64
 	subVX, subVY float64
@@ -37,7 +38,7 @@ type Game struct {
 	sonarRadius   float64
 	subSonarTimer int
 
-	wallCooldown int // Кулдаун спавна скал
+	wallCooldown int
 
 	particles []Particle
 	monsters  []Monster
@@ -89,6 +90,7 @@ func (g *Game) Reset() {
 }
 
 func (g *Game) Update() error {
+	g.tick++
 	g.updateParticles()
 
 	switch g.state {
@@ -205,18 +207,17 @@ func (g *Game) updatePlaying() {
 		g.SpawnFog()
 	}
 
-	// Скалы спавним с кулдауном и только если предыдущая не близко
 	if depth > 500 && g.wallCooldown == 0 {
 		lastWallFar := true
 		if len(g.walls) > 0 {
 			last := g.walls[len(g.walls)-1]
-			if last.y > float64(ScreenHeight)-300 {
+			if last.y > float64(ScreenHeight)-320 {
 				lastWallFar = false
 			}
 		}
 		if lastWallFar {
 			g.SpawnWall()
-			g.wallCooldown = 150 // ~2.5 секунды между скалами
+			g.wallCooldown = 160
 		}
 	}
 

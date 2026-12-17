@@ -23,12 +23,11 @@ type Monster struct {
 func (g *Game) SpawnMonster() {
 	depth := g.scrollY / 10
 
-	// Чем глубже — тем больше шанс зелёной (светящейся) рыбы
 	greenChance := 0.45
 	if depth > 200 && depth < 500 {
 		greenChance = 0.65
 	} else if depth >= 500 {
-		greenChance = 0.85 // В бездне почти все зелёные, чтобы светом расчищать путь
+		greenChance = 0.85
 	}
 
 	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*35
@@ -66,7 +65,6 @@ func (g *Game) updateMonsters() {
 				m.x += m.vx
 				m.y += m.vy
 			} else {
-				// Уплывает вверх и вбок без света
 				m.vy = -3.0
 				m.y += m.vy
 				m.x += m.vx * 0.5
@@ -81,10 +79,10 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			// Радиус страха 135 (подогнан под новый радиус света 120 + запас)
+			// Радиус страха синхронизирован с новым светом (радиус 180, берем 165)
 			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-				if dist < 135 {
+				if dist < 165 {
 					m.scared = true
 					if m.x < g.subX {
 						m.vx -= 0.15
@@ -129,9 +127,9 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 		y := float32(m.y)
 		r := m.radius
 
-		baseColor := color.RGBA{90, 25, 25, 220} // Красные (опасные)
+		baseColor := color.RGBA{90, 25, 25, 220}
 		if m.isLure {
-			baseColor = color.RGBA{20, 75, 45, 220} // Зелёные (пугаются света)
+			baseColor = color.RGBA{20, 75, 45, 220}
 		}
 		if m.scared && !m.isAngler {
 			baseColor = color.RGBA{110, 110, 110, 160}
