@@ -53,6 +53,8 @@ type Game struct {
 func NewGame() *Game {
 	vignetteImage = CreateVignette()
 	CreateCracks()
+	InitTextures()
+
 	g := &Game{
 		state:      StateMenu,
 		lightImage: CreateLightImage(),
@@ -133,7 +135,8 @@ func (g *Game) updatePlaying() {
 				break
 			}
 		}
-		if !hasAngler && g.lightOnTimer > 60 && rand.Float64() < 0.02 {
+		// Удильщик появляется ровно через 1 секунду (60 тиков) непрерывного света
+		if !hasAngler && g.lightOnTimer >= 60 {
 			vx := 1.0
 			x := -100.0
 			if rand.Float64() < 0.5 {
@@ -141,7 +144,7 @@ func (g *Game) updatePlaying() {
 				x = float64(ScreenWidth) + 100
 			}
 			g.monsters = append(g.monsters, Monster{
-				x: x, y: rand.Float64() * 400, vx: vx, vy: 0,
+				x: x, y: 120 + rand.Float64()*350, vx: vx, vy: 0,
 				radius: 50, isLure: true, shape: 2, isAngler: true,
 			})
 		}

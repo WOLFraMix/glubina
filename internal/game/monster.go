@@ -1,12 +1,10 @@
 package game
 
 import (
-	"image/color"
 	"math"
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 type Monster struct {
@@ -57,6 +55,7 @@ func (g *Game) updateMonsters() {
 			if g.lightOn {
 				angle := math.Atan2(g.subY-m.y, g.subX-m.x)
 				speed := 1.0
+				// Через 2 секунды непрерывного света (120 тиков) удильщик переходит в агрессивную атаку
 				if g.lightOnTimer > 120 {
 					speed = 3.2
 				}
@@ -65,6 +64,7 @@ func (g *Game) updateMonsters() {
 				m.x += m.vx
 				m.y += m.vy
 			} else {
+				// Уплывает вверх, если свет выключен
 				m.vy = -3.0
 				m.y += m.vy
 				m.x += m.vx * 0.5
@@ -79,7 +79,7 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			// Радиус страха синхронизирован с новым светом (радиус 180, берем 165)
+			// Радиус страха синхронизирован со светом (165px)
 			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 				if dist < 165 {
@@ -123,42 +123,61 @@ func (g *Game) updateMonsters() {
 
 func (g *Game) drawMonsters(screen *ebiten.Image) {
 	for _, m := range g.monsters {
-		x := float32(m.x)
-		y := float32(m.y)
+		x := float64(m.x)
+		y := float64(m.y)
 		r := m.radius
 
-		baseColor := color.RGBA{90, 25, 25, 220}
-		if m.isLure {
-			baseColor = color.RGBA{20, 75, 45, 220}
-		}
-		if m.scared && !m.isAngler {
-			baseColor = color.RGBA{110, 110, 110, 160}
-		}
-
 		if m.isAngler {
-			vector.FillCircle(screen, x, y, r, color.RGBA{35, 10, 10, 255}, true)
-			var mouthPath vector.Path
-			mouthPath.MoveTo(x-r*0.8, y-r*0.2)
-			mouthPath.LineTo(x+r*0.8, y-r*0.2)
-			mouthPath.LineTo(x, y+r*0.8)
-			mouthPath.Close()
-			drawOp := &vector.DrawPathOptions{}
-			drawOp.AntiAlias = true
-			drawOp.ColorScale.ScaleWithColor(color.RGBA{70, 0, 0, 255})
-			vector.FillPath(screen, &mouthPath, nil, drawOp)
+			if texAngler != nil {
+				op := &ebiten.DrawImageOptions{}
+				scale := float64(r) / 52.0
+				op.GeoM.Scale(scale, scale)
+				// Центр тела в текстуре ~ (102, 118)
+				op.GeoM.Translate(x-102*scale, y-118*scale)
+				// При агрессивной охоте чуть усиливаем красноватое свечение
+				if g.lightOn && g.lightOnTimer > 120 {
+					op.ColorScale.Scale(1.2, 0.95, 0.95, 1.0)
+				}
+				screen.DrawImage(texAngler, op)
+			}
+			continue
+		}
 
-			vector.StrokeLine(screen, x, y-r, x+20, y-r-50, 2, color.RGBA{110, 110, 110, 255}, true)
-			vector.FillCircle(screen, x+20, y-r-50, 8, color.RGBA{120, 255, 160, 255}, true)
-		} else if m.shape == 0 {
-			vector.FillCircle(screen, x, y, r, baseColor, true)
+		var tex *ebiten.Image
+		if m.shape == 0 {
 			if m.isLure {
-				vector.FillCircle(screen, x, y-r, r*0.35, color.RGBA{120, 255, 160, 255}, true)
+				tex = texFishLureCircle
+			} else {
+				tex = texFishDarkCircle
 			}
 		} else {
-			vector.FillRect(screen, x-r/2, y-r*2, r, r*4, baseColor, true)
 			if m.isLure {
-				vector.FillCircle(screen, x, y-r*2-r*0.3, r*0.35, color.RGBA{120, 255, 160, 255}, true)
+				tex = texFishLureEel
+			} else {
+				tex = texFishDarkEel
 			}
 		}
+		if tex == nil {
+			continue
+		}
+
+		op := &ebiten.DrawImageOptions{}
+		if m.shape == 0 {
+			// Базовый радиус тела в текстуре 96x96 — 25px
+			scale := float64(r) / 25.0
+			op.GeoM.Scale(scale, scale)
+			op.GeoM.Translate(x-48*scale, y-48*scale)
+		} else {
+			// Текстура угря 80x150
+			scale := float64(r) / 16.0
+			op.GeoM.Scale(scale, scale)
+			op.GeoM.Translate(x-40*scale, y-75*scale)
+		}
+
+		if m.scared {
+			op.ColorScale.Scale(0.75, 0.8, 0.85, 0.65)
+		}
+
+		screen.DrawImage(tex, op)
 	}
 }
