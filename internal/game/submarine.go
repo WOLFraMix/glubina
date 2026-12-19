@@ -1,14 +1,10 @@
 package game
 
 import (
-	"image/color"
-
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 func (g *Game) updateSubmarine() {
-	// ОЧЕНЬ ПЛАВНОЕ УПРАВЛЕНИЕ
 	const accel = 0.15
 	const friction = 0.95
 
@@ -31,7 +27,6 @@ func (g *Game) updateSubmarine() {
 	g.subX += g.subVX
 	g.subY += g.subVY
 
-	// Ограничения экрана
 	if g.subX < 50 {
 		g.subX = 50
 		g.subVX = 0
@@ -51,14 +46,18 @@ func (g *Game) updateSubmarine() {
 }
 
 func (g *Game) drawSubmarine(screen *ebiten.Image) {
-	cx := float32(g.subX)
-	cy := float32(g.subY)
-
-	// УВЕЛИЧИЛИ РАЗМЕРЫ
-	// Корпус
-	vector.FillCircle(screen, cx, cy, 40, color.RGBA{60, 70, 90, 255}, true)
-	// Иллюминатор
-	vector.FillCircle(screen, cx, cy-8, 18, color.RGBA{120, 200, 255, 255}, true)
-	// Двигатель
-	vector.FillRect(screen, cx-20, cy+25, 40, 20, color.RGBA{40, 50, 70, 255}, true)
+	if texSubmarine != nil {
+		op := &ebiten.DrawImageOptions{}
+		// Центр корпуса в текстуре (70, 76)
+		op.GeoM.Translate(g.subX-70, g.subY-76)
+		// Легкий наклон при движении вбок
+		if g.subVX < -0.4 {
+			op.GeoM.Rotate(-0.12)
+			op.GeoM.Translate(-15, 12)
+		} else if g.subVX > 0.4 {
+			op.GeoM.Rotate(0.12)
+			op.GeoM.Translate(15, -12)
+		}
+		screen.DrawImage(texSubmarine, op)
+	}
 }

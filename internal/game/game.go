@@ -135,7 +135,7 @@ func (g *Game) updatePlaying() {
 				break
 			}
 		}
-		// Удильщик появляется ровно через 1 секунду (60 тиков) непрерывного света
+		// Удильщик появляется ровно через 1 сек (60 тиков) непрерывного света
 		if !hasAngler && g.lightOnTimer >= 60 {
 			vx := 1.0
 			x := -100.0
@@ -159,7 +159,12 @@ func (g *Game) updatePlaying() {
 		for i := range g.monsters {
 			m := &g.monsters[i]
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-			if math.Abs(dist-g.sonarRadius) < 40 {
+			// Радиус сонара учитывает вытянутых угрей
+			hitRange := 40.0
+			if m.shape == 1 && !m.isAngler {
+				hitRange = 70.0
+			}
+			if math.Abs(dist-g.sonarRadius) < hitRange {
 				m.sonarHitTimer = 120
 			}
 		}
@@ -172,7 +177,10 @@ func (g *Game) updatePlaying() {
 		g.subSonarTimer = 120
 	}
 
-	g.O2 -= 0.03
+	// Расход кислорода растёт с глубиной
+	depth := g.scrollY / 10
+	o2Rate := 0.025 + (depth/1000.0)*0.045
+	g.O2 -= o2Rate
 	if g.O2 <= 0 {
 		g.HP = 0
 	}
@@ -184,8 +192,6 @@ func (g *Game) updatePlaying() {
 	g.updateSchools()
 	g.updateFogs()
 	g.updateWalls()
-
-	depth := g.scrollY / 10
 
 	monsterRate := 0.006
 	itemRate := 0.0018
@@ -206,10 +212,19 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	if rand.Float64() < 0.0004 {
+	// Дымка: редкая до 700м, после 700м становится всё больше и больше
+	fogRate := 0.0004
+	if depth > 700 {
+		fogRate += (depth - 700) / 400.0 * 0.016
+		if fogRate > 0.03 {
+			fogRate = 0.03
+		}
+	}
+	if rand.Float64() < fogRate && len(g.fogs) < 14 {
 		g.SpawnFog()
 	}
 
+	// Скалы после 500м
 	if depth > 500 && g.wallCooldown == 0 {
 		lastWallFar := true
 		if len(g.walls) > 0 {
@@ -253,8 +268,11 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{10, 25, 50, 255})
 	} else if depth < 500 {
 		screen.Fill(color.RGBA{5, 10, 25, 255})
-	} else {
+	} else if depth < 700 {
 		screen.Fill(color.RGBA{2, 0, 5, 255})
+	} else {
+		// После 700м — кромешная тьма
+		screen.Fill(color.RGBA{0, 0, 0, 255})
 	}
 
 	g.drawParticles(screen)
@@ -289,11 +307,23 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 			sonarColor := color.RGBA{0, 255, 255, 255}
 
 			if m.isAngler {
+				// Тело удильщика
 				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
+				// Стебель и приманка (точно по текстуре)
+				scale := r / 52.0
+				lureX := x + 52*scale
+				lureY := y - 74*scale
+				vector.StrokeLine(screen, x, y-r*0.72, lureX, lureY, 2, sonarColor, true)
+				vector.StrokeCircle(screen, lureX, lureY, 8*scale+2, 2, sonarColor, true)
 			} else if m.shape == 0 {
+				// Круглая рыба — ровно по радиусу тела 36 => r
 				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
 			} else {
-				vector.StrokeRect(screen, x-r/2, y-r*2, r, r*4, 2, sonarColor, true)
+				// Угорь — вытянутый контур точно по телу (ширина 0.8r, высота 3.8r)
+				vector.StrokeRect(screen, x-r*0.45, y-r*1.95, r*0.9, r*3.9, 2, sonarColor, true)
+				// Контур головы и хвоста для формы
+				vector.StrokeCircle(screen, x, y-r*1.55, r*0.45, 2, sonarColor, true)
+				vector.StrokeCircle(screen, x, y+r*1.6, r*0.3, 2, sonarColor, true)
 			}
 		}
 	}

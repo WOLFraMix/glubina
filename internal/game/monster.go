@@ -55,7 +55,6 @@ func (g *Game) updateMonsters() {
 			if g.lightOn {
 				angle := math.Atan2(g.subY-m.y, g.subX-m.x)
 				speed := 1.0
-				// Через 2 секунды непрерывного света (120 тиков) удильщик переходит в агрессивную атаку
 				if g.lightOnTimer > 120 {
 					speed = 3.2
 				}
@@ -64,7 +63,6 @@ func (g *Game) updateMonsters() {
 				m.x += m.vx
 				m.y += m.vy
 			} else {
-				// Уплывает вверх, если свет выключен
 				m.vy = -3.0
 				m.y += m.vy
 				m.x += m.vx * 0.5
@@ -79,7 +77,6 @@ func (g *Game) updateMonsters() {
 			m.y += m.vy * speedMult
 			m.x += m.vx * speedMult
 
-			// Радиус страха синхронизирован со светом (165px)
 			if m.isLure && g.lightOn {
 				dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 				if dist < 165 {
@@ -95,8 +92,23 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
-		dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-		if dist < float64(35+m.radius) {
+		// Коллизия: для угря учитываем вытянутую форму
+		collided := false
+		if m.shape == 1 && !m.isAngler {
+			// Угорь: полуширина ~0.5r, полувысота ~1.9r
+			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*0.55 + 32)
+			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*1.9 + 32)
+			if dx*dx+dy*dy < 1.0 {
+				collided = true
+			}
+		} else {
+			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
+			if dist < float64(35+m.radius) {
+				collided = true
+			}
+		}
+
+		if collided {
 			if g.iFrames <= 0 {
 				damage := int(m.radius/3) + 4
 				if m.isAngler {
@@ -114,7 +126,7 @@ func (g *Game) updateMonsters() {
 			g.subVY -= math.Sin(angle) * 1.5
 		}
 
-		if m.y < -250 || m.x < -250 || m.x > float64(ScreenWidth)+250 {
+		if m.y < -300 || m.x < -300 || m.x > float64(ScreenWidth)+300 {
 			g.monsters = append(g.monsters[:i], g.monsters[i+1:]...)
 			i--
 		}
@@ -132,9 +144,8 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 				op := &ebiten.DrawImageOptions{}
 				scale := float64(r) / 52.0
 				op.GeoM.Scale(scale, scale)
-				// Центр тела в текстуре ~ (102, 118)
-				op.GeoM.Translate(x-102*scale, y-118*scale)
-				// При агрессивной охоте чуть усиливаем красноватое свечение
+				// В текстуре тело в (100, 118)
+				op.GeoM.Translate(x-100*scale, y-118*scale)
 				if g.lightOn && g.lightOnTimer > 120 {
 					op.ColorScale.Scale(1.2, 0.95, 0.95, 1.0)
 				}
@@ -163,15 +174,15 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 
 		op := &ebiten.DrawImageOptions{}
 		if m.shape == 0 {
-			// Базовый радиус тела в текстуре 96x96 — 25px
-			scale := float64(r) / 25.0
+			// Круглая: 128x128, центр (64,64), радиус тела 36
+			scale := float64(r) / 36.0
 			op.GeoM.Scale(scale, scale)
-			op.GeoM.Translate(x-48*scale, y-48*scale)
+			op.GeoM.Translate(x-64*scale, y-64*scale)
 		} else {
-			// Текстура угря 80x150
-			scale := float64(r) / 16.0
+			// Угорь: 80x240, центр (40,120), длина тела 180 => 4*r
+			scale := float64(r) * 4.0 / 180.0
 			op.GeoM.Scale(scale, scale)
-			op.GeoM.Translate(x-40*scale, y-75*scale)
+			op.GeoM.Translate(x-40*scale, y-120*scale)
 		}
 
 		if m.scared {
