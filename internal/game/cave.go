@@ -159,8 +159,8 @@ func (g *Game) drawWalls(screen *ebiten.Image) {
 				x1, x2 = float32(ScreenWidth)-pt1.depth, float32(ScreenWidth)-pt2.depth
 			}
 
-			// Грань скалы (чуть более светлый или тёмный оттенок для объёма)
-			shade := uint8(22 + (i*7+w.seed%5)*2)
+			// ИСПРАВЛЕНО: int64 приведён к int
+			shade := uint8(22 + (i*7+int(w.seed%5))*2)
 			if shade > 48 {
 				shade = 48
 			}
@@ -176,14 +176,15 @@ func (g *Game) drawWalls(screen *ebiten.Image) {
 			vector.StrokeLine(screen, x1, yBase+pt1.dy, x2, yBase+pt2.dy, 2, color.RGBA{50, 62, 86, 255}, true)
 		}
 
-		// Текстура камня (если есть) — накладываем фрагменты на видимую область
+		// Текстура камня
 		if texRock != nil {
 			opTex := &ebiten.DrawImageOptions{}
 			opTex.GeoM.Scale(1.2, 1.2)
 			if w.isLeft {
 				opTex.GeoM.Translate(0, float64(yBase))
 			} else {
-				opTex.GeoM.Translate(float64(ScreenWidth)-w.maxDepth*1.3-40, float64(yBase))
+				// ИСПРАВЛЕНО: float32 приведён к float64
+				opTex.GeoM.Translate(float64(ScreenWidth)-float64(w.maxDepth)*1.3-40, float64(yBase))
 			}
 			opTex.ColorScale.Scale(0.55, 0.6, 0.7, 0.55)
 			screen.DrawImage(texRock, opTex)
