@@ -20,15 +20,21 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 
 	depthMeters := int(g.scrollY / 10)
 
-	// Определяем название зоны
-	zoneName := "Sunlight Zone"
+	zoneName := "Sunlight"
 	if depthMeters >= 200 && depthMeters < 500 {
-		zoneName = "Twilight Zone"
-	} else if depthMeters >= 500 {
+		zoneName = "Twilight"
+	} else if depthMeters >= 500 && depthMeters < 900 {
 		zoneName = "THE ABYSS"
+	} else if depthMeters >= 900 {
+		zoneName = "ARTIFACT ZONE"
 	}
 
-	text := fmt.Sprintf("%s\nDepth: %d m\nHP: %d\nO2: %.0f%%", zoneName, depthMeters, g.HP, g.O2)
+	modeTag := ""
+	if g.difficulty == DiffFast {
+		modeTag = " [FAST]"
+	}
+
+	text := fmt.Sprintf("%s%s\nDepth: %d m\nHP: %d\nO2: %.0f%%", zoneName, modeTag, depthMeters, g.HP, g.O2)
 
 	if g.sonarCooldown == 0 {
 		text += "\nSONAR: [E] READY"
@@ -36,5 +42,5 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 		text += "\nSONAR: COOLDOWN"
 	}
 
-	ebitenutil.DebugPrintAt(screen, text, ScreenWidth-150, 20)
+	ebitenutil.DebugPrintAt(screen, text, ScreenWidth-165, 20)
 }

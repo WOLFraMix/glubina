@@ -46,18 +46,25 @@ func (g *Game) updateSubmarine() {
 }
 
 func (g *Game) drawSubmarine(screen *ebiten.Image) {
-	if texSubmarine != nil {
-		op := &ebiten.DrawImageOptions{}
-		// Центр корпуса в текстуре (70, 76)
-		op.GeoM.Translate(g.subX-70, g.subY-76)
-		// Легкий наклон при движении вбок
-		if g.subVX < -0.4 {
-			op.GeoM.Rotate(-0.12)
-			op.GeoM.Translate(-15, 12)
-		} else if g.subVX > 0.4 {
-			op.GeoM.Rotate(0.12)
-			op.GeoM.Translate(15, -12)
-		}
-		screen.DrawImage(texSubmarine, op)
+	if texSubmarine == nil {
+		return
 	}
+
+	op := &ebiten.DrawImageOptions{}
+
+	// ИСПРАВЛЕНО: сначала переносим центр текстуры (70, 76) в (0,0),
+	// затем поворачиваем вокруг центра, затем перемещаем в позицию батискафа.
+	op.GeoM.Translate(-70, -76)
+
+	// Очень лёгкий крен при боковом движении (строго вокруг центра, не ломает хитбокс)
+	tilt := g.subVX * 0.05
+	if tilt > 0.10 {
+		tilt = 0.10
+	} else if tilt < -0.10 {
+		tilt = -0.10
+	}
+	op.GeoM.Rotate(tilt)
+
+	op.GeoM.Translate(g.subX, g.subY)
+	screen.DrawImage(texSubmarine, op)
 }

@@ -46,7 +46,6 @@ func fillPolygon(img *ebiten.Image, pts [][2]float32, clr color.Color) {
 	vector.FillPath(img, &p, nil, op)
 }
 
-// Круглая рыба: 128x128, тело радиусом 36 в центре (64,64)
 func createCircleFishTexture(isLure bool) *ebiten.Image {
 	img := ebiten.NewImage(128, 128)
 
@@ -63,18 +62,15 @@ func createCircleFishTexture(isLure bool) *ebiten.Image {
 		accentClr = color.NRGBA{235, 65, 65, 255}
 	}
 
-	// Плавники
 	fillPolygon(img, [][2]float32{{52, 94}, {64, 124}, {76, 94}}, finClr)
 	fillPolygon(img, [][2]float32{{52, 34}, {64, 4}, {76, 34}}, finClr)
 	fillPolygon(img, [][2]float32{{34, 64}, {4, 46}, {30, 78}}, finClr)
 	fillPolygon(img, [][2]float32{{94, 64}, {124, 46}, {98, 78}}, finClr)
 
-	// Тело (радиус 36, вписывается в сонар)
 	vector.FillCircle(img, 64, 64, 36, bodyClr, true)
 	vector.FillCircle(img, 64, 72, 25, bellyClr, true)
 
 	if isLure {
-		// Светящиеся пятна
 		spots := [][3]float32{
 			{50, 72, 3}, {64, 78, 3.5}, {78, 72, 3}, {74, 58, 2.5}, {54, 58, 2.5},
 		}
@@ -82,13 +78,11 @@ func createCircleFishTexture(isLure bool) *ebiten.Image {
 			vector.FillCircle(img, sp[0], sp[1], sp[2]+3, color.NRGBA{70, 230, 155, 75}, true)
 			vector.FillCircle(img, sp[0], sp[1], sp[2], accentClr, true)
 		}
-		// Приманка на стебельке
 		vector.StrokeLine(img, 64, 30, 76, 12, 2.5, color.NRGBA{95, 160, 140, 230}, true)
 		vector.FillCircle(img, 77, 11, 10, color.NRGBA{80, 255, 170, 65}, true)
 		vector.FillCircle(img, 77, 11, 5.5, accentClr, true)
 		vector.FillCircle(img, 76, 10, 2.5, color.NRGBA{235, 255, 245, 255}, true)
 	} else {
-		// Шипы по контуру (не выходят далеко за радиус 36)
 		for i := 0; i < 10; i++ {
 			ang := float64(i) * math.Pi / 5
 			x1 := float32(64 + math.Cos(ang)*33)
@@ -99,7 +93,6 @@ func createCircleFishTexture(isLure bool) *ebiten.Image {
 		}
 	}
 
-	// Глаз
 	if isLure {
 		vector.FillCircle(img, 46, 54, 6, color.NRGBA{5, 15, 15, 255}, true)
 		vector.FillCircle(img, 44.5, 52.5, 2.2, color.NRGBA{170, 255, 215, 255}, true)
@@ -108,7 +101,6 @@ func createCircleFishTexture(isLure bool) *ebiten.Image {
 		vector.FillCircle(img, 45, 54, 2.8, color.NRGBA{20, 0, 0, 255}, true)
 	}
 
-	// Рот
 	vector.StrokeLine(img, 40, 72, 58, 75, 2, color.NRGBA{10, 10, 12, 230}, true)
 	if !isLure {
 		fillPolygon(img, [][2]float32{{42, 72}, {46, 84}, {49, 73}}, color.NRGBA{225, 225, 215, 235})
@@ -118,7 +110,6 @@ func createCircleFishTexture(isLure bool) *ebiten.Image {
 	return img
 }
 
-// Угорь: 80x240, голова сверху (40,30), хвост снизу (40,210), длина тела ~180, ширина ~32
 func createEelTexture(isLure bool) *ebiten.Image {
 	img := ebiten.NewImage(80, 240)
 
@@ -133,45 +124,36 @@ func createEelTexture(isLure bool) *ebiten.Image {
 		accentClr = color.NRGBA{230, 55, 55, 255}
 	}
 
-	// Точки изгиба тела (голова -> хвост)
 	pts := [][2]float32{
 		{40, 34}, {34, 62}, {46, 92}, {34, 122}, {46, 152}, {36, 182}, {40, 210},
 	}
 
-	// Хвостовой плавник
 	fillPolygon(img, [][2]float32{{34, 204}, {40, 234}, {46, 204}}, bodyClr)
 
-	// Тело (ширина 30, вписывается в сонар-рамку)
 	for i := 0; i < len(pts)-1; i++ {
 		vector.StrokeLine(img, pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1], 28, bodyClr, true)
 	}
 	for _, pt := range pts {
 		vector.FillCircle(img, pt[0], pt[1], 14, bodyClr, true)
 	}
-	// Тёмная полоса вдоль спины
 	for i := 0; i < len(pts)-1; i++ {
 		vector.StrokeLine(img, pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1], 10, darkClr, true)
 	}
 
-	// Голова
 	vector.FillCircle(img, 40, 34, 18, bodyClr, true)
 	vector.FillCircle(img, 40, 34, 11, darkClr, true)
 
 	if isLure {
-		// Биолюминесцентные бока
 		for i := 0; i < len(pts); i++ {
 			vector.FillCircle(img, pts[i][0]-9, pts[i][1], 3, accentClr, true)
 			vector.FillCircle(img, pts[i][0]+9, pts[i][1], 3, accentClr, true)
 		}
-		// Приманка
 		vector.StrokeLine(img, 40, 18, 48, 6, 2.2, color.NRGBA{95, 160, 140, 230}, true)
 		vector.FillCircle(img, 49, 5, 7, color.NRGBA{80, 255, 170, 70}, true)
 		vector.FillCircle(img, 49, 5, 4, accentClr, true)
-		// Глаз
 		vector.FillCircle(img, 35, 32, 3.2, color.NRGBA{185, 255, 220, 255}, true)
 		vector.FillCircle(img, 35, 32, 1.4, color.NRGBA{5, 15, 15, 255}, true)
 	} else {
-		// Дорсальные шипы
 		for i := 1; i < len(pts)-1; i++ {
 			mx := (pts[i][0] + pts[i+1][0]) / 2
 			my := (pts[i][1] + pts[i+1][1]) / 2
@@ -179,10 +161,8 @@ func createEelTexture(isLure bool) *ebiten.Image {
 				{mx - 7, my}, {mx, my - 14}, {mx + 7, my},
 			}, color.NRGBA{48, 8, 12, 235})
 		}
-		// Красные глаза
 		vector.FillCircle(img, 35, 32, 4, accentClr, true)
 		vector.FillCircle(img, 34.5, 32, 1.8, color.NRGBA{20, 0, 0, 255}, true)
-		// Клыки
 		fillPolygon(img, [][2]float32{{32, 24}, {34, 12}, {37, 24}}, color.NRGBA{225, 225, 215, 240})
 		fillPolygon(img, [][2]float32{{39, 23}, {42, 11}, {44, 23}}, color.NRGBA{225, 225, 215, 240})
 		fillPolygon(img, [][2]float32{{46, 25}, {49, 15}, {50, 26}}, color.NRGBA{225, 225, 215, 240})
@@ -191,22 +171,18 @@ func createEelTexture(isLure bool) *ebiten.Image {
 	return img
 }
 
-// Удильщик: 200x200, тело в центре (100,118), радиус тела 52
 func createAnglerTexture() *ebiten.Image {
 	img := ebiten.NewImage(200, 200)
 
-	// Свечение приманки
 	vector.FillCircle(img, 152, 44, 24, color.NRGBA{70, 255, 150, 35}, true)
 	vector.FillCircle(img, 152, 44, 14, color.NRGBA{90, 255, 165, 85}, true)
 	vector.FillCircle(img, 152, 44, 7.5, color.NRGBA{150, 255, 195, 180}, true)
 	vector.FillCircle(img, 152, 44, 3.8, color.NRGBA{235, 255, 245, 255}, true)
 
-	// Стебель приманки
 	vector.StrokeLine(img, 105, 76, 122, 52, 3.6, color.NRGBA{60, 85, 85, 255}, true)
 	vector.StrokeLine(img, 122, 52, 142, 44, 3.0, color.NRGBA{75, 105, 105, 255}, true)
 	vector.StrokeLine(img, 142, 44, 152, 44, 2.5, color.NRGBA{90, 130, 120, 255}, true)
 
-	// Плавники
 	fillPolygon(img, [][2]float32{
 		{135, 115}, {192, 95}, {178, 122}, {194, 155}, {130, 140},
 	}, color.NRGBA{22, 12, 16, 230})
@@ -214,7 +190,6 @@ func createAnglerTexture() *ebiten.Image {
 		{80, 70}, {105, 52}, {125, 72},
 	}, color.NRGBA{26, 12, 16, 220})
 
-	// Тело
 	vector.FillCircle(img, 100, 118, 52, color.NRGBA{32, 14, 18, 255}, true)
 	vector.FillCircle(img, 106, 130, 43, color.NRGBA{20, 8, 12, 200}, true)
 
@@ -225,11 +200,9 @@ func createAnglerTexture() *ebiten.Image {
 		vector.FillCircle(img, b[0], b[1], b[2], color.NRGBA{48, 22, 26, 150}, true)
 	}
 
-	// Пасть
 	vector.FillCircle(img, 74, 142, 30, color.NRGBA{8, 0, 2, 255}, true)
 	vector.FillCircle(img, 70, 146, 22, color.NRGBA{2, 0, 0, 255}, true)
 
-	// Зубы верхней челюсти
 	for i := 0; i < 7; i++ {
 		ang := math.Pi*0.85 + float64(i)*(math.Pi*0.55/6.0)
 		baseX := float32(74 + math.Cos(ang)*34)
@@ -246,7 +219,6 @@ func createAnglerTexture() *ebiten.Image {
 		}, color.NRGBA{215, 225, 215, 245})
 	}
 
-	// Зубы нижней челюсти
 	for i := 0; i < 6; i++ {
 		ang := math.Pi*0.35 - float64(i)*(math.Pi*0.45/5.0)
 		baseX := float32(74 + math.Cos(ang)*32)
@@ -263,7 +235,6 @@ func createAnglerTexture() *ebiten.Image {
 		}, color.NRGBA{200, 210, 200, 240})
 	}
 
-	// Глаз
 	vector.FillCircle(img, 68, 98, 7, color.NRGBA{160, 255, 205, 140}, true)
 	vector.FillCircle(img, 68, 98, 4.5, color.NRGBA{190, 255, 220, 255}, true)
 	vector.FillCircle(img, 67, 98, 2.2, color.NRGBA{10, 25, 20, 255}, true)
@@ -271,61 +242,118 @@ func createAnglerTexture() *ebiten.Image {
 	return img
 }
 
-// Батискаф: 140x160, центр корпуса (70,76), радиус корпуса 36
+// НОВЫЙ БАТИСКАФ: классическая батисфера с иллюминаторами, рубкой, полозьями и прожекторами.
+// Размер 140x160, центр корпуса (70, 76), радиус корпуса 35.
 func createSubmarineTexture() *ebiten.Image {
 	img := ebiten.NewImage(140, 160)
 
-	// Задние стабилизаторы
-	fillPolygon(img, [][2]float32{{28, 78}, {4, 66}, {20, 96}}, color.NRGBA{38, 46, 62, 255})
-	fillPolygon(img, [][2]float32{{112, 78}, {136, 66}, {120, 96}}, color.NRGBA{38, 46, 62, 255})
+	// --- Балластная рама и посадочные полозья снизу ---
+	vector.FillRect(img, 32, 114, 76, 8, color.NRGBA{26, 32, 44, 255}, true)
+	vector.FillRect(img, 38, 128, 64, 7, color.NRGBA{22, 28, 38, 255}, true)
 
-	// Сопло двигателя снизу
-	vector.FillRect(img, 52, 110, 36, 18, color.NRGBA{32, 38, 52, 255}, true)
-	vector.FillRect(img, 58, 124, 24, 12, color.NRGBA{22, 26, 36, 255}, true)
-	vector.FillCircle(img, 70, 136, 9, color.NRGBA{70, 160, 220, 120}, true)
-	vector.FillCircle(img, 70, 136, 5, color.NRGBA{160, 230, 255, 220}, true)
+	// Полозья слева и справа
+	vector.FillRect(img, 34, 98, 8, 48, color.NRGBA{34, 42, 58, 255}, true)
+	vector.FillRect(img, 98, 98, 8, 48, color.NRGBA{34, 42, 58, 255}, true)
 
-	// Основной корпус
-	vector.FillCircle(img, 70, 76, 38, color.NRGBA{22, 28, 40, 255}, true)
-	vector.FillCircle(img, 70, 76, 35, color.NRGBA{46, 58, 80, 255}, true)
-	vector.FillCircle(img, 68, 72, 31, color.NRGBA{62, 78, 104, 220}, true)
+	// Медные накладки
+	vector.FillRect(img, 35, 104, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
+	vector.FillRect(img, 99, 104, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
+	vector.FillRect(img, 35, 128, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
+	vector.FillRect(img, 99, 128, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
 
-	// Металлические панели
+	// Распорки к корпусу
+	vector.StrokeLine(img, 48, 102, 38, 116, 5, color.NRGBA{40, 50, 68, 255}, true)
+	vector.StrokeLine(img, 92, 102, 102, 116, 5, color.NRGBA{40, 50, 68, 255}, true)
+
+	// Центральный балластный блок
+	vector.FillRect(img, 58, 118, 24, 16, color.NRGBA{30, 38, 52, 255}, true)
+	vector.FillRect(img, 62, 122, 16, 8, color.NRGBA{120, 90, 50, 255}, true)
+	vector.FillCircle(img, 70, 138, 7, color.NRGBA{80, 190, 240, 70}, true)
+	vector.FillCircle(img, 70, 138, 3.5, color.NRGBA{170, 235, 255, 220}, true)
+
+	// --- Компактные боковые маневровые движители ---
+	vector.FillRect(img, 18, 78, 14, 18, color.NRGBA{32, 40, 54, 255}, true)
+	vector.FillCircle(img, 25, 87, 6, color.NRGBA{20, 26, 36, 255}, true)
+	vector.FillCircle(img, 25, 87, 3, color.NRGBA{100, 190, 235, 180}, true)
+
+	vector.FillRect(img, 108, 78, 14, 18, color.NRGBA{32, 40, 54, 255}, true)
+	vector.FillCircle(img, 115, 87, 6, color.NRGBA{20, 26, 36, 255}, true)
+	vector.FillCircle(img, 115, 87, 3, color.NRGBA{100, 190, 235, 180}, true)
+
+	// --- Верхняя рубка / люк и подъёмная серьга ---
+	vector.FillRect(img, 58, 34, 24, 14, color.NRGBA{44, 56, 76, 255}, true)
+	vector.FillCircle(img, 70, 34, 12, color.NRGBA{52, 66, 88, 255}, true)
+	vector.FillCircle(img, 70, 30, 7, color.NRGBA{30, 38, 52, 255}, true)
+	vector.FillCircle(img, 70, 30, 5, color.NRGBA{70, 90, 118, 255}, true)
+
+	// Подъёмная серьга
+	vector.StrokeCircle(img, 70, 18, 5, 3, color.NRGBA{150, 120, 70, 255}, true)
+	vector.StrokeLine(img, 70, 23, 70, 28, 3, color.NRGBA{150, 120, 70, 255}, true)
+
+	// --- Сферический корпус батисферы ---
+	vector.FillCircle(img, 72, 79, 36, color.NRGBA{14, 18, 28, 230}, true)
+	vector.FillCircle(img, 70, 76, 35, color.NRGBA{38, 50, 70, 255}, true)
+	vector.FillCircle(img, 67, 72, 31, color.NRGBA{62, 80, 108, 255}, true)
+	vector.FillCircle(img, 63, 67, 24, color.NRGBA{84, 106, 138, 210}, true)
+
 	fillPolygon(img, [][2]float32{
-		{40, 68}, {70, 44}, {100, 68}, {94, 86}, {46, 86},
-	}, color.NRGBA{52, 66, 92, 190})
+		{40, 82}, {100, 82}, {92, 104}, {48, 104},
+	}, color.NRGBA{22, 28, 42, 120})
 
-	// Заклёпки по периметру
+	// Швы корпуса
+	vector.StrokeCircle(img, 70, 76, 29, 1.5, color.NRGBA{24, 32, 46, 180}, true)
+	vector.StrokeLine(img, 42, 66, 98, 66, 1.4, color.NRGBA{24, 32, 46, 160}, true)
+	vector.StrokeLine(img, 42, 86, 98, 86, 1.4, color.NRGBA{24, 32, 46, 160}, true)
+
+	// Заклёпки
 	for i := 0; i < 12; i++ {
 		ang := float64(i) * math.Pi * 2 / 12
-		rx := float32(70 + math.Cos(ang)*32)
-		ry := float32(76 + math.Sin(ang)*32)
-		vector.FillCircle(img, rx, ry, 2.2, color.NRGBA{110, 135, 170, 230}, true)
+		rx := float32(70 + math.Cos(ang)*31)
+		ry := float32(76 + math.Sin(ang)*31)
+		vector.FillCircle(img, rx, ry, 1.8, color.NRGBA{125, 150, 185, 220}, true)
 	}
 
-	// Иллюминатор (светящийся)
-	vector.FillCircle(img, 70, 72, 19, color.NRGBA{20, 35, 55, 255}, true)
-	vector.FillCircle(img, 70, 72, 15.5, color.NRGBA{110, 205, 255, 255}, true)
-	vector.FillCircle(img, 70, 72, 11, color.NRGBA{185, 240, 255, 255}, true)
-	// Блик на стекле
-	vector.FillCircle(img, 65, 67, 4, color.NRGBA{255, 255, 255, 210}, true)
+	// --- Главный иллюминатор ---
+	vector.FillCircle(img, 70, 76, 20, color.NRGBA{22, 28, 40, 255}, true)
+	vector.StrokeCircle(img, 70, 76, 20, 3, color.NRGBA{150, 115, 65, 255}, true)
 
-	// Царапины на корпусе
-	vector.StrokeLine(img, 42, 86, 54, 82, 1.4, color.NRGBA{20, 25, 35, 200}, true)
-	vector.StrokeLine(img, 86, 54, 98, 62, 1.4, color.NRGBA{20, 25, 35, 200}, true)
-	vector.StrokeLine(img, 52, 98, 64, 96, 1.2, color.NRGBA{120, 150, 185, 150}, true)
+	for i := 0; i < 8; i++ {
+		ang := float64(i)*math.Pi/4 + 0.2
+		bx := float32(70 + math.Cos(ang)*16.5)
+		by := float32(76 + math.Sin(ang)*16.5)
+		vector.FillCircle(img, bx, by, 1.4, color.NRGBA{110, 130, 160, 230}, true)
+	}
+
+	vector.FillCircle(img, 70, 76, 14.5, color.NRGBA{60, 135, 185, 255}, true)
+	vector.FillCircle(img, 70, 76, 11.5, color.NRGBA{125, 210, 250, 255}, true)
+	vector.FillCircle(img, 70, 76, 8, color.NRGBA{200, 245, 255, 255}, true)
+	vector.FillCircle(img, 65, 71, 3.8, color.NRGBA{255, 255, 255, 220}, true)
+
+	// --- Боковые малые иллюминаторы ---
+	vector.FillCircle(img, 40, 76, 7.5, color.NRGBA{22, 28, 40, 255}, true)
+	vector.FillCircle(img, 40, 76, 5, color.NRGBA{95, 185, 235, 255}, true)
+	vector.FillCircle(img, 38.5, 74.5, 1.8, color.NRGBA{230, 250, 255, 220}, true)
+
+	vector.FillCircle(img, 100, 76, 7.5, color.NRGBA{22, 28, 40, 255}, true)
+	vector.FillCircle(img, 100, 76, 5, color.NRGBA{95, 185, 235, 255}, true)
+	vector.FillCircle(img, 98.5, 74.5, 1.8, color.NRGBA{230, 250, 255, 220}, true)
+
+	// --- Верхние прожекторы ---
+	vector.FillRect(img, 44, 44, 10, 8, color.NRGBA{36, 44, 60, 255}, true)
+	vector.FillCircle(img, 49, 48, 4.5, color.NRGBA{255, 230, 150, 235}, true)
+
+	vector.FillRect(img, 86, 44, 10, 8, color.NRGBA{36, 44, 60, 255}, true)
+	vector.FillCircle(img, 91, 48, 4.5, color.NRGBA{255, 230, 150, 235}, true)
 
 	return img
 }
 
-// Каменная текстура для скал (квадратный тайл с прожилками и шумом)
 func createRockTexture() *ebiten.Image {
 	img := ebiten.NewImage(128, 128)
 	r := rand.New(rand.NewSource(123))
 
 	img.Fill(color.RGBA{16, 19, 28, 255})
 
-	// Пятна породы
 	for i := 0; i < 90; i++ {
 		x := float32(r.Intn(128))
 		y := float32(r.Intn(128))
@@ -334,7 +362,6 @@ func createRockTexture() *ebiten.Image {
 		vector.FillCircle(img, x, y, rad, color.RGBA{shade, shade + 3, shade + 10, 180}, true)
 	}
 
-	// Трещины и слои
 	for i := 0; i < 16; i++ {
 		x1 := float32(r.Intn(128))
 		y1 := float32(r.Intn(128))

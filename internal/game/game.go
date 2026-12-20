@@ -7,6 +7,7 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
@@ -21,8 +22,14 @@ const (
 	StateGameOver
 )
 
+const (
+	DiffNormal = iota
+	DiffFast
+)
+
 type Game struct {
 	state        int
+	difficulty   int
 	tick         int
 	scrollY      float64
 	subX, subY   float64
@@ -57,6 +64,7 @@ func NewGame() *Game {
 
 	g := &Game{
 		state:      StateMenu,
+		difficulty: DiffNormal,
 		lightImage: CreateLightImage(),
 	}
 	InitAudio()
@@ -97,14 +105,24 @@ func (g *Game) Update() error {
 
 	switch g.state {
 	case StateMenu:
-		if ebiten.IsKeyPressed(ebiten.KeySpace) {
+		if inpututil.IsKeyJustPressed(ebiten.KeyW) || inpututil.IsKeyJustPressed(ebiten.KeyUp) ||
+			inpututil.IsKeyJustPressed(ebiten.KeyS) || inpututil.IsKeyJustPressed(ebiten.KeyDown) ||
+			inpututil.IsKeyJustPressed(ebiten.KeyA) || inpututil.IsKeyJustPressed(ebiten.KeyD) ||
+			inpututil.IsKeyJustPressed(ebiten.KeyLeft) || inpututil.IsKeyJustPressed(ebiten.KeyRight) {
+			if g.difficulty == DiffNormal {
+				g.difficulty = DiffFast
+			} else {
+				g.difficulty = DiffNormal
+			}
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeySpace) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.Reset()
 			g.state = StatePlaying
 		}
 	case StatePlaying:
 		g.updatePlaying()
 	case StateGameOver:
-		if ebiten.IsKeyPressed(ebiten.KeySpace) {
+		if inpututil.IsKeyJustPressed(ebiten.KeySpace) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.state = StateMenu
 		}
 	}
@@ -135,7 +153,6 @@ func (g *Game) updatePlaying() {
 				break
 			}
 		}
-		// Удильщик появляется ровно через 1 сек (60 тиков) непрерывного света
 		if !hasAngler && g.lightOnTimer >= 60 {
 			vx := 1.0
 			x := -100.0
@@ -159,7 +176,6 @@ func (g *Game) updatePlaying() {
 		for i := range g.monsters {
 			m := &g.monsters[i]
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-			// Радиус сонара учитывает вытянутых угрей
 			hitRange := 40.0
 			if m.shape == 1 && !m.isAngler {
 				hitRange = 70.0
@@ -177,7 +193,6 @@ func (g *Game) updatePlaying() {
 		g.subSonarTimer = 120
 	}
 
-	// Расход кислорода растёт с глубиной
 	depth := g.scrollY / 10
 	o2Rate := 0.025 + (depth/1000.0)*0.045
 	g.O2 -= o2Rate
@@ -185,7 +200,13 @@ func (g *Game) updatePlaying() {
 		g.HP = 0
 	}
 
-	g.scrollY += 0.5
+	// Скорость спуска зависит от выбранного режима сложности
+	descentSpeed := 0.5
+	if g.difficulty == DiffFast {
+		descentSpeed = 1.1
+	}
+	g.scrollY += descentSpeed
+
 	g.updateSubmarine()
 	g.updateMonsters()
 	g.updateItems()
@@ -212,7 +233,6 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	// Дымка: редкая до 700м, после 700м становится всё больше и больше
 	fogRate := 0.0004
 	if depth > 700 {
 		fogRate += (depth - 700) / 400.0 * 0.016
@@ -224,7 +244,6 @@ func (g *Game) updatePlaying() {
 		g.SpawnFog()
 	}
 
-	// Скалы после 500м
 	if depth > 500 && g.wallCooldown == 0 {
 		lastWallFar := true
 		if len(g.walls) > 0 {
@@ -249,10 +268,30 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	case StateMenu:
 		screen.Fill(color.RGBA{5, 10, 20, 255})
 		g.drawParticles(screen)
-		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-50)
-		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start\n\nWASD - Move\nSHIFT - Light\nE - Sonar", ScreenWidth/2-70, ScreenHeight/2)
+
+		// Показываем батискаф в меню
+		if texSubmarine != nil {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(ScreenWidth/2-70, ScreenHeight/2-130)
+			screen.DrawImage(texSubmarine, op)
+		}
+
+		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-180)
+		ebitenutil.DebugPrintAt(screen, "WASD - Move\nSHIFT - Light\nE - Sonar", ScreenWidth/2-70, ScreenHeight/2+60)
+
+		ebitenutil.DebugPrintAt(screen, "DESCENT MODE (W/S):", ScreenWidth/2-85, ScreenHeight/2+150)
+		if g.difficulty == DiffNormal {
+			ebitenutil.DebugPrintAt(screen, "> Normal Descent", ScreenWidth/2-70, ScreenHeight/2+175)
+			ebitenutil.DebugPrintAt(screen, "  Fast Descent", ScreenWidth/2-70, ScreenHeight/2+195)
+		} else {
+			ebitenutil.DebugPrintAt(screen, "  Normal Descent", ScreenWidth/2-70, ScreenHeight/2+175)
+			ebitenutil.DebugPrintAt(screen, "> Fast Descent", ScreenWidth/2-70, ScreenHeight/2+195)
+		}
+		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start", ScreenWidth/2-70, ScreenHeight/2+235)
+
 	case StatePlaying:
 		g.drawPlaying(screen)
+
 	case StateGameOver:
 		screen.Fill(color.RGBA{20, 0, 0, 255})
 		g.drawParticles(screen)
@@ -271,7 +310,6 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	} else if depth < 700 {
 		screen.Fill(color.RGBA{2, 0, 5, 255})
 	} else {
-		// После 700м — кромешная тьма
 		screen.Fill(color.RGBA{0, 0, 0, 255})
 	}
 
@@ -307,21 +345,16 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 			sonarColor := color.RGBA{0, 255, 255, 255}
 
 			if m.isAngler {
-				// Тело удильщика
 				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
-				// Стебель и приманка (точно по текстуре)
 				scale := r / 52.0
 				lureX := x + 52*scale
 				lureY := y - 74*scale
 				vector.StrokeLine(screen, x, y-r*0.72, lureX, lureY, 2, sonarColor, true)
 				vector.StrokeCircle(screen, lureX, lureY, 8*scale+2, 2, sonarColor, true)
 			} else if m.shape == 0 {
-				// Круглая рыба — ровно по радиусу тела 36 => r
 				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
 			} else {
-				// Угорь — вытянутый контур точно по телу (ширина 0.8r, высота 3.8r)
 				vector.StrokeRect(screen, x-r*0.45, y-r*1.95, r*0.9, r*3.9, 2, sonarColor, true)
-				// Контур головы и хвоста для формы
 				vector.StrokeCircle(screen, x, y-r*1.55, r*0.45, 2, sonarColor, true)
 				vector.StrokeCircle(screen, x, y+r*1.6, r*0.3, 2, sonarColor, true)
 			}
