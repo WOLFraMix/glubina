@@ -23,8 +23,9 @@ const (
 )
 
 const (
-	DiffNormal = iota
-	DiffFast
+	DiffEasy = iota
+	DiffMedium
+	DiffHard
 )
 
 type Game struct {
@@ -64,7 +65,7 @@ func NewGame() *Game {
 
 	g := &Game{
 		state:      StateMenu,
-		difficulty: DiffNormal,
+		difficulty: DiffEasy,
 		lightImage: CreateLightImage(),
 	}
 	InitAudio()
@@ -109,11 +110,7 @@ func (g *Game) Update() error {
 			inpututil.IsKeyJustPressed(ebiten.KeyS) || inpututil.IsKeyJustPressed(ebiten.KeyDown) ||
 			inpututil.IsKeyJustPressed(ebiten.KeyA) || inpututil.IsKeyJustPressed(ebiten.KeyD) ||
 			inpututil.IsKeyJustPressed(ebiten.KeyLeft) || inpututil.IsKeyJustPressed(ebiten.KeyRight) {
-			if g.difficulty == DiffNormal {
-				g.difficulty = DiffFast
-			} else {
-				g.difficulty = DiffNormal
-			}
+			g.difficulty = (g.difficulty + 1) % 3
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeySpace) || inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
 			g.Reset()
@@ -200,10 +197,15 @@ func (g *Game) updatePlaying() {
 		g.HP = 0
 	}
 
-	// Скорость спуска зависит от выбранного режима сложности
-	descentSpeed := 0.5
-	if g.difficulty == DiffFast {
-		descentSpeed = 1.1
+	// Скорость погружения по режимам сложности
+	descentSpeed := 0.45
+	switch g.difficulty {
+	case DiffEasy:
+		descentSpeed = 0.45
+	case DiffMedium:
+		descentSpeed = 0.90
+	case DiffHard:
+		descentSpeed = 1.50
 	}
 	g.scrollY += descentSpeed
 
@@ -221,6 +223,10 @@ func (g *Game) updatePlaying() {
 	} else if depth >= 500 {
 		monsterRate = 0.014
 		itemRate = 0.0014
+	}
+	// В Hard Mode чуть больше монстров
+	if g.difficulty == DiffHard {
+		monsterRate *= 1.25
 	}
 
 	if rand.Float64() < monsterRate {
@@ -269,25 +275,27 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{5, 10, 20, 255})
 		g.drawParticles(screen)
 
-		// Показываем батискаф в меню
 		if texSubmarine != nil {
 			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(ScreenWidth/2-70, ScreenHeight/2-130)
+			op.GeoM.Translate(ScreenWidth/2-70, ScreenHeight/2-150)
 			screen.DrawImage(texSubmarine, op)
 		}
 
-		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-180)
+		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-200)
 		ebitenutil.DebugPrintAt(screen, "WASD - Move\nSHIFT - Light\nE - Sonar", ScreenWidth/2-70, ScreenHeight/2+60)
 
-		ebitenutil.DebugPrintAt(screen, "DESCENT MODE (W/S):", ScreenWidth/2-85, ScreenHeight/2+150)
-		if g.difficulty == DiffNormal {
-			ebitenutil.DebugPrintAt(screen, "> Normal Descent", ScreenWidth/2-70, ScreenHeight/2+175)
-			ebitenutil.DebugPrintAt(screen, "  Fast Descent", ScreenWidth/2-70, ScreenHeight/2+195)
-		} else {
-			ebitenutil.DebugPrintAt(screen, "  Normal Descent", ScreenWidth/2-70, ScreenHeight/2+175)
-			ebitenutil.DebugPrintAt(screen, "> Fast Descent", ScreenWidth/2-70, ScreenHeight/2+195)
+		ebitenutil.DebugPrintAt(screen, "DIFFICULTY (W/S):", ScreenWidth/2-70, ScreenHeight/2+140)
+
+		modes := []string{"Easy Mode", "Medium Mode", "Hard Mode"}
+		for idx, name := range modes {
+			prefix := "  "
+			if idx == g.difficulty {
+				prefix = "> "
+			}
+			ebitenutil.DebugPrintAt(screen, prefix+name, ScreenWidth/2-60, ScreenHeight/2+165+idx*22)
 		}
-		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start", ScreenWidth/2-70, ScreenHeight/2+235)
+
+		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start", ScreenWidth/2-70, ScreenHeight/2+250)
 
 	case StatePlaying:
 		g.drawPlaying(screen)
@@ -335,6 +343,25 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 
 	if g.subSonarTimer > 0 {
 		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 40, 2, color.RGBA{0, 255, 255, 255}, true)
+	}
+
+	// Подсветка краёв скал сонаром
+	if g.sonarTimer > 0 || g.subSonarTimer > 0 {
+		for _, w := range g.walls {
+			yBase := float32(w.y)
+			sonarColor := color.RGBA{0, 255, 255, 140}
+			for i := 0; i < len(w.points)-1; i++ {
+				pt1 := w.points[i]
+				pt2 := w.points[i+1]
+				var x1, x2 float32
+				if w.isLeft {
+					x1, x2 = pt1.depth, pt2.depth
+				} else {
+					x1, x2 = float32(ScreenWidth)-pt1.depth, float32(ScreenWidth)-pt2.depth
+				}
+				vector.StrokeLine(screen, x1, yBase+pt1.dy, x2, yBase+pt2.dy, 2, sonarColor, true)
+			}
+		}
 	}
 
 	for _, m := range g.monsters {
