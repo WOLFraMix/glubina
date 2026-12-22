@@ -82,13 +82,9 @@ func (g *Game) drawMedusas(screen *ebiten.Image) {
 			glowCol = color.RGBA{60, 220, 160, 45}
 		}
 
-		// Мягкое свечение вокруг
 		vector.FillCircle(screen, x, y, r*1.6, glowCol, true)
-		// Купол
 		vector.FillCircle(screen, x, y, r, color.RGBA{coreCol.R, coreCol.G, coreCol.B, 170}, true)
-		// Внутреннее ядро
 		vector.FillCircle(screen, x, y+2, r*0.55, color.RGBA{coreCol.R, coreCol.G, coreCol.B, 235}, true)
-		// Щупальца (волнистые линии вниз)
 		for t := -2; t <= 2; t++ {
 			tx := x + float32(t)*r*0.28
 			wave := float32(math.Sin(float64(m.phase)+float64(t)*0.8)) * 5
@@ -105,7 +101,7 @@ type FallingRock struct {
 	radius float32
 	angle  float64
 	spin   float64
-	shape  []float32 // радиуса по углам
+	shape  []float32
 }
 
 func (g *Game) SpawnFallingRock() {
@@ -132,7 +128,6 @@ func (g *Game) updateFallingRocks() {
 		r.y += r.vy
 		r.angle += r.spin
 
-		// Столкновение с батискафом
 		dist := math.Hypot(r.x-g.subX, r.y-g.subY)
 		if dist < float64(35+r.radius) {
 			if g.iFrames <= 0 {
@@ -140,7 +135,6 @@ func (g *Game) updateFallingRocks() {
 				g.iFrames = 50
 				PlayHitSound()
 			}
-			// Отталкиваем камень
 			angle := math.Atan2(r.y-g.subY, r.x-g.subX)
 			r.vx += math.Cos(angle) * 3.5
 			r.vy += math.Sin(angle) * 2.0
@@ -174,11 +168,6 @@ func (g *Game) drawFallingRocks(screen *ebiten.Image) {
 		op.ColorScale.ScaleWithColor(color.RGBA{26, 24, 30, 255})
 		vector.FillPath(screen, &p, nil, op)
 
-		// Контур
-		op2 := &vector.DrawPathOptions{AntiAlias: true}
-		op2.ColorScale.ScaleWithColor(color.RGBA{70, 62, 78, 200})
-		// Рисуем контур через StrokePath? В vector есть StrokePath? Используем StrokeLine по сегментам
-		_ = op2
 		for i := 0; i < n; i++ {
 			ang1 := r.angle + float64(i)*2*math.Pi/float64(n)
 			ang2 := r.angle + float64(i+1)*2*math.Pi/float64(n)
@@ -239,20 +228,30 @@ func (g *Game) drawLeviathan(screen *ebiten.Image) {
 	l := g.leviathan
 	c := color.RGBA{10, 12, 18, l.alpha}
 
-	// Огромный силуэт: вытянутое тело + плавники + хвост
-	vector.FillCircle(screen, float32(l.x), float32(l.y), l.size*0.45, c, true)
-	// Хвост
-	vector.FillTriangle(screen, float32(l.x)-l.size*0.8, float32(l.y),
-		float32(l.x)-l.size*0.3, float32(l.y)-l.size*0.25,
-		float32(l.x)-l.size*0.3, float32(l.y)+l.size*0.25, c)
-	// Спинной плавник
-	vector.FillTriangle(screen, float32(l.x)-l.size*0.1, float32(l.y)-l.size*0.4,
-		float32(l.x)+l.size*0.3, float32(l.y)-l.size*0.7,
-		float32(l.x)+l.size*0.2, float32(l.y)-l.size*0.3, c)
+	lx := float32(l.x)
+	ly := float32(l.y)
+	sz := l.size
 
-	// Слабый отблеск глаза
-	eyeX := float32(l.x + l.size*0.28)
-	eyeY := float32(l.y - l.size*0.1)
+	// Огромный силуэт: вытянутое тело
+	vector.FillCircle(screen, lx, ly, sz*0.45, c, true)
+
+	// Хвост (ИСПРАВЛЕНО: через fillPolygon вместо vector.FillTriangle)
+	fillPolygon(screen, [][2]float32{
+		{lx - sz*0.8, ly},
+		{lx - sz*0.3, ly - sz*0.25},
+		{lx - sz*0.3, ly + sz*0.25},
+	}, c)
+
+	// Спинной плавник
+	fillPolygon(screen, [][2]float32{
+		{lx - sz*0.1, ly - sz*0.4},
+		{lx + sz*0.3, ly - sz*0.7},
+		{lx + sz*0.2, ly - sz*0.3},
+	}, c)
+
+	// Слабый отблеск глаза (ИСПРАВЛЕНО: единый float32)
+	eyeX := lx + sz*0.28
+	eyeY := ly - sz*0.1
 	vector.FillCircle(screen, eyeX, eyeY, 4, color.RGBA{180, 240, 180, 90}, true)
 }
 
@@ -278,7 +277,6 @@ func (g *Game) drawGodRays(screen *ebiten.Image) {
 
 func (g *Game) drawSeaweed(screen *ebiten.Image) {
 	t := float64(g.tick) * 0.05
-	// Слева
 	for i := 0; i < 4; i++ {
 		baseX := float32(18 + i*14)
 		segments := 10
@@ -293,7 +291,6 @@ func (g *Game) drawSeaweed(screen *ebiten.Image) {
 			prevY = y
 		}
 	}
-	// Справа
 	for i := 0; i < 4; i++ {
 		baseX := float32(ScreenWidth - 18 - i*14)
 		segments := 10
@@ -316,26 +313,22 @@ func (g *Game) updateBiome() {
 	depth := g.scrollY / 10
 	g.biome = GetBiome(depth)
 
-	// Спавн медуз в Twilight
 	if g.biome == BiomeTwilight && rand.Float64() < 0.004 {
 		g.SpawnMedusa()
 	}
 	g.updateMedusas()
 
-	// Падающие камни в Abyss
 	if g.biome == BiomeAbyss && rand.Float64() < 0.003 {
 		g.SpawnFallingRock()
 	}
 	g.updateFallingRocks()
 
-	// Левиафан в Hadal
 	if g.biome == BiomeHadal {
 		if g.leviathan == nil && rand.Float64() < 0.0015 {
 			g.SpawnLeviathan()
 		}
 		g.updateLeviathan()
 
-		// Нарастание тряски
 		if g.cameraShake < 3.0 {
 			g.cameraShake += 0.01
 		}
@@ -343,7 +336,6 @@ func (g *Game) updateBiome() {
 		g.cameraShake = 0
 	}
 
-	// Планктон / морской снег: поддерживаем плотность частиц
 	if g.tick%4 == 0 {
 		depth := g.scrollY / 10
 		if depth < 200 {

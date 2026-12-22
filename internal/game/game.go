@@ -321,7 +321,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 }
 
 func (g *Game) drawPlaying(screen *ebiten.Image) {
-	// Если тряска активна (Hadal), рендерим в буфер и выводим со смещением
 	useBuffer := g.cameraShake > 0.2 && g.frameBuffer != nil
 	var target *ebiten.Image = screen
 	if useBuffer {
@@ -340,8 +339,6 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 }
 
 func (g *Game) drawScene(screen *ebiten.Image) {
-	depth := g.scrollY / 10
-
 	switch g.biome {
 	case BiomeSunlight:
 		screen.Fill(color.RGBA{10, 25, 50, 255})
@@ -385,7 +382,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 40, 2, color.RGBA{0, 255, 255, 255}, true)
 	}
 
-	// Сонар подсвечивает скалы, жерла, лаву и термальные источники
 	if g.sonarTimer > 0 || g.subSonarTimer > 0 {
 		sonarColor := color.RGBA{0, 255, 255, 140}
 		for _, w := range g.walls {
@@ -451,7 +447,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 		}
 	}
 
-	// Подсветка падающих камней сонаром
 	for _, r := range g.fallingRocks {
 		vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 200}, true)
 	}
