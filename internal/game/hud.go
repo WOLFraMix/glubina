@@ -20,13 +20,16 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 
 	depthMeters := int(g.scrollY / 10)
 
-	zoneName := "Sunlight Zone"
-	if depthMeters >= 200 && depthMeters < 500 {
-		zoneName = "Twilight Zone"
-	} else if depthMeters >= 500 && depthMeters < 900 {
+	zoneName := "SUNLIGHT ZONE"
+	switch g.biome {
+	case BiomeSunlight:
+		zoneName = "SUNLIGHT ZONE"
+	case BiomeTwilight:
+		zoneName = "TWILIGHT ZONE"
+	case BiomeAbyss:
 		zoneName = "THE ABYSS"
-	} else if depthMeters >= 900 {
-		zoneName = "HADAL ZONE"
+	case BiomeHadal:
+		zoneName = "HADAL TRENCH"
 	}
 
 	modeTag := "[EASY]"
@@ -47,5 +50,5 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 		text += "\nSONAR: COOLDOWN"
 	}
 
-	ebitenutil.DebugPrintAt(screen, text, ScreenWidth-175, 20)
+	ebitenutil.DebugPrintAt(screen, text, ScreenWidth-190, 20)
 }

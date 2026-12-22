@@ -31,6 +31,7 @@ const (
 type Game struct {
 	state        int
 	difficulty   int
+	biome        int
 	tick         int
 	scrollY      float64
 	subX, subY   float64
@@ -48,12 +49,18 @@ type Game struct {
 
 	wallCooldown int
 
-	particles []Particle
-	monsters  []Monster
-	items     []Item
-	schools   []School
-	fogs      []DarkFog
-	walls     []Wall
+	particles    []Particle
+	monsters     []Monster
+	items        []Item
+	schools      []School
+	fogs         []DarkFog
+	walls        []Wall
+	medusas      []Medusa
+	fallingRocks []FallingRock
+	leviathan    *Leviathan
+
+	cameraShake float64
+	frameBuffer *ebiten.Image
 
 	lightImage *ebiten.Image
 }
@@ -64,9 +71,10 @@ func NewGame() *Game {
 	InitTextures()
 
 	g := &Game{
-		state:      StateMenu,
-		difficulty: DiffEasy,
-		lightImage: CreateLightImage(),
+		state:       StateMenu,
+		difficulty:  DiffEasy,
+		lightImage:  CreateLightImage(),
+		frameBuffer: ebiten.NewImage(ScreenWidth, ScreenHeight),
 	}
 	InitAudio()
 	g.Reset()
@@ -88,11 +96,16 @@ func (g *Game) Reset() {
 	g.sonarRadius = 0
 	g.subSonarTimer = 0
 	g.wallCooldown = 0
+	g.cameraShake = 0
+	g.biome = BiomeSunlight
 	g.monsters = nil
 	g.items = nil
 	g.schools = nil
 	g.fogs = nil
 	g.walls = nil
+	g.medusas = nil
+	g.fallingRocks = nil
+	g.leviathan = nil
 
 	g.particles = nil
 	for i := 0; i < 60; i++ {
@@ -197,7 +210,6 @@ func (g *Game) updatePlaying() {
 		g.HP = 0
 	}
 
-	// Скорость погружения по режимам сложности
 	descentSpeed := 0.45
 	switch g.difficulty {
 	case DiffEasy:
@@ -215,6 +227,7 @@ func (g *Game) updatePlaying() {
 	g.updateSchools()
 	g.updateFogs()
 	g.updateWalls()
+	g.updateBiome()
 
 	monsterRate := 0.006
 	itemRate := 0.0018
@@ -224,7 +237,6 @@ func (g *Game) updatePlaying() {
 		monsterRate = 0.014
 		itemRate = 0.0014
 	}
-	// В Hard Mode чуть больше монстров
 	if g.difficulty == DiffHard {
 		monsterRate *= 1.25
 	}
@@ -309,16 +321,42 @@ func (g *Game) Draw(screen *ebiten.Image) {
 }
 
 func (g *Game) drawPlaying(screen *ebiten.Image) {
+	// Если тряска активна (Hadal), рендерим в буфер и выводим со смещением
+	useBuffer := g.cameraShake > 0.2 && g.frameBuffer != nil
+	var target *ebiten.Image = screen
+	if useBuffer {
+		target = g.frameBuffer
+	}
+
+	g.drawScene(target)
+
+	if useBuffer {
+		shakeX := (rand.Float64() - 0.5) * g.cameraShake * 2
+		shakeY := (rand.Float64() - 0.5) * g.cameraShake * 2
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(shakeX, shakeY)
+		screen.DrawImage(g.frameBuffer, op)
+	}
+}
+
+func (g *Game) drawScene(screen *ebiten.Image) {
 	depth := g.scrollY / 10
 
-	if depth < 200 {
+	switch g.biome {
+	case BiomeSunlight:
 		screen.Fill(color.RGBA{10, 25, 50, 255})
-	} else if depth < 500 {
+		g.drawGodRays(screen)
+		g.drawSeaweed(screen)
+	case BiomeTwilight:
 		screen.Fill(color.RGBA{5, 10, 25, 255})
-	} else if depth < 700 {
+	case BiomeAbyss:
 		screen.Fill(color.RGBA{2, 0, 5, 255})
-	} else {
+	case BiomeHadal:
 		screen.Fill(color.RGBA{0, 0, 0, 255})
+	}
+
+	if g.biome == BiomeHadal {
+		g.drawLeviathan(screen)
 	}
 
 	g.drawParticles(screen)
@@ -326,6 +364,8 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	g.drawWalls(screen)
 	g.drawItems(screen)
 	g.drawMonsters(screen)
+	g.drawMedusas(screen)
+	g.drawFallingRocks(screen)
 
 	g.drawSubmarine(screen)
 	g.drawFogs(screen)
@@ -345,11 +385,11 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 40, 2, color.RGBA{0, 255, 255, 255}, true)
 	}
 
-	// Подсветка краёв скал сонаром
+	// Сонар подсвечивает скалы, жерла, лаву и термальные источники
 	if g.sonarTimer > 0 || g.subSonarTimer > 0 {
+		sonarColor := color.RGBA{0, 255, 255, 140}
 		for _, w := range g.walls {
 			yBase := float32(w.y)
-			sonarColor := color.RGBA{0, 255, 255, 140}
 			for i := 0; i < len(w.points)-1; i++ {
 				pt1 := w.points[i]
 				pt2 := w.points[i+1]
@@ -360,6 +400,29 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 					x1, x2 = float32(ScreenWidth)-pt1.depth, float32(ScreenWidth)-pt2.depth
 				}
 				vector.StrokeLine(screen, x1, yBase+pt1.dy, x2, yBase+pt2.dy, 2, sonarColor, true)
+			}
+
+			if w.hasVent {
+				var vx float32
+				if w.isLeft {
+					vx = w.ventPos[0]
+				} else {
+					vx = float32(ScreenWidth) - w.ventPos[0]
+				}
+				vy := yBase + w.ventPos[1]
+				vector.StrokeCircle(screen, vx, vy, 14, 2, color.RGBA{0, 255, 255, 220}, true)
+			}
+
+			if w.hasThermal {
+				var tx float32
+				if w.isLeft {
+					tx = w.thermalPos[0]
+				} else {
+					tx = float32(ScreenWidth) - w.thermalPos[0]
+				}
+				ty := yBase + w.thermalPos[1]
+				vector.StrokeCircle(screen, tx, ty, 16, 2, color.RGBA{0, 255, 255, 240}, true)
+				vector.StrokeCircle(screen, tx, ty, 26, 1.5, color.RGBA{0, 255, 255, 120}, true)
 			}
 		}
 	}
@@ -386,6 +449,11 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 				vector.StrokeCircle(screen, x, y+r*1.6, r*0.3, 2, sonarColor, true)
 			}
 		}
+	}
+
+	// Подсветка падающих камней сонаром
+	for _, r := range g.fallingRocks {
+		vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 200}, true)
 	}
 }
 
