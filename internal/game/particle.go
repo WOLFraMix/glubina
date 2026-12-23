@@ -84,36 +84,43 @@ func (g *Game) updateParticles() {
 		p := &g.particles[i]
 		switch p.kind {
 		case PartBubble:
-			p.y -= p.speed
+			// Скорость подъёма пузырьков усиливается при быстром спуске
+			p.y -= p.speed + g.descentSpeed*1.1
 			if p.y < -10 {
 				g.particles[i] = NewParticle()
 				g.particles[i].y = float64(ScreenHeight) + 10
 			}
 		case PartPlankton:
-			p.x += p.vx + float64(p.layer)*0.1 // лёгкий снос
-			p.y += p.vy
+			p.x += p.vx + float64(p.layer)*0.1
+			p.y += p.vy - g.descentSpeed*0.9
 			if p.y > float64(ScreenHeight)+10 {
 				p.y = -10
+				p.x = rand.Float64() * float64(ScreenWidth)
+			} else if p.y < -10 {
+				p.y = float64(ScreenHeight) + 10
 				p.x = rand.Float64() * float64(ScreenWidth)
 			}
 		case PartSnow:
 			p.x += p.vx
-			p.y += p.vy
+			p.y += p.vy - g.descentSpeed*0.8
 			if p.y > float64(ScreenHeight)+10 {
 				p.y = -10
+				p.x = rand.Float64() * float64(ScreenWidth)
+			} else if p.y < -10 {
+				p.y = float64(ScreenHeight) + 10
 				p.x = rand.Float64() * float64(ScreenWidth)
 			}
 		case PartSmoke:
 			p.x += p.vx
-			p.y += p.vy
+			p.y += p.vy - g.descentSpeed*0.6
 			p.vy *= 0.99
 			p.life--
 			if p.life <= 0 {
 				g.particles = append(g.particles[:i], g.particles[i+1:]...)
 				i--
 			} else {
-				// Плавное затухание дыма
-				p.alpha = uint8(float64(p.maxLife-p.life) / float64(p.maxLife) * 180)
+				// Затухание дыма со временем (раньше было наоборот)
+				p.alpha = uint8(float64(p.life) / float64(p.maxLife) * 200)
 			}
 		}
 	}

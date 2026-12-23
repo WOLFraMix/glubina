@@ -28,12 +28,17 @@ const (
 	DiffHard
 )
 
+type SpeedLine struct {
+	x, y, length, speed float64
+}
+
 type Game struct {
 	state        int
 	difficulty   int
 	biome        int
 	tick         int
 	scrollY      float64
+	descentSpeed float64
 	subX, subY   float64
 	subVX, subVY float64
 	lightOn      bool
@@ -58,6 +63,7 @@ type Game struct {
 	medusas      []Medusa
 	fallingRocks []FallingRock
 	leviathan    *Leviathan
+	speedLines   []SpeedLine
 
 	cameraShake float64
 	frameBuffer *ebiten.Image
@@ -69,6 +75,7 @@ func NewGame() *Game {
 	vignetteImage = CreateVignette()
 	CreateCracks()
 	InitTextures()
+	texGodRay = CreateGodRayTexture()
 
 	g := &Game{
 		state:       StateMenu,
@@ -83,6 +90,7 @@ func NewGame() *Game {
 
 func (g *Game) Reset() {
 	g.scrollY = 0
+	g.descentSpeed = 0.45
 	g.subX = float64(ScreenWidth / 2)
 	g.subY = float64(ScreenHeight / 3)
 	g.subVX = 0
@@ -106,6 +114,7 @@ func (g *Game) Reset() {
 	g.medusas = nil
 	g.fallingRocks = nil
 	g.leviathan = nil
+	g.speedLines = nil
 
 	g.particles = nil
 	for i := 0; i < 60; i++ {
@@ -219,7 +228,10 @@ func (g *Game) updatePlaying() {
 	case DiffHard:
 		descentSpeed = 1.50
 	}
+	g.descentSpeed = descentSpeed
 	g.scrollY += descentSpeed
+
+	g.updateSpeedLines()
 
 	g.updateSubmarine()
 	g.updateMonsters()
@@ -278,6 +290,41 @@ func (g *Game) updatePlaying() {
 
 	if g.HP <= 0 {
 		g.state = StateGameOver
+	}
+}
+
+func (g *Game) updateSpeedLines() {
+	factor := g.descentSpeed / 0.45
+	if factor > 1.25 {
+		// Чем выше сложность — тем чаще штрихи
+		if rand.Float64() < 0.30*factor {
+			g.speedLines = append(g.speedLines, SpeedLine{
+				x:      rand.Float64() * float64(ScreenWidth),
+				y:      float64(ScreenHeight) + 20,
+				length: 40 + rand.Float64()*80*factor,
+				speed:  (2.5 + rand.Float64()*2.5) * factor,
+			})
+		}
+	}
+	for i := 0; i < len(g.speedLines); i++ {
+		l := &g.speedLines[i]
+		l.y -= l.speed
+		if l.y+l.length < -20 {
+			g.speedLines = append(g.speedLines[:i], g.speedLines[i+1:]...)
+			i--
+		}
+	}
+}
+
+func (g *Game) drawSpeedLines(screen *ebiten.Image) {
+	if len(g.speedLines) == 0 {
+		return
+	}
+	factor := g.descentSpeed / 0.45
+	alpha := uint8(math.Min(120, 25+(factor-1.0)*40))
+	c := color.NRGBA{150, 210, 255, alpha}
+	for _, l := range g.speedLines {
+		vector.StrokeLine(screen, float32(l.x), float32(l.y), float32(l.x), float32(l.y+l.length), 2, c, true)
 	}
 }
 
@@ -351,6 +398,9 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 	case BiomeHadal:
 		screen.Fill(color.RGBA{0, 0, 0, 255})
 	}
+
+	// Скоростные штрихи (видны на Medium/Hard)
+	g.drawSpeedLines(screen)
 
 	if g.biome == BiomeHadal {
 		g.drawLeviathan(screen)

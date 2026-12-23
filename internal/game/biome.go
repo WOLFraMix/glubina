@@ -35,27 +35,36 @@ type Medusa struct {
 	size   float32
 	phase  float64
 	hue    int
+	fade   float32
 }
 
 func (g *Game) SpawnMedusa() {
 	g.medusas = append(g.medusas, Medusa{
 		x:     rand.Float64() * float64(ScreenWidth),
 		y:     float64(ScreenHeight + 60),
-		vx:    (rand.Float64() - 0.5) * 0.4,
-		vy:    -0.25 - rand.Float64()*0.35,
-		size:  float32(22 + rand.Float64()*18),
+		vx:    (rand.Float64() - 0.5) * 0.35,
+		vy:    -0.22 - rand.Float64()*0.28,
+		size:  float32(14 + rand.Float64()*12),
 		phase: rand.Float64() * math.Pi * 2,
 		hue:   rand.Intn(3),
+		fade:  1.0,
 	})
 }
 
 func (g *Game) updateMedusas() {
+	inTwilight := g.biome == BiomeTwilight
 	for i := 0; i < len(g.medusas); i++ {
 		m := &g.medusas[i]
 		m.x += m.vx
 		m.y += m.vy
 		m.phase += 0.04
-		if m.y < -80 || m.x < -80 || m.x > float64(ScreenWidth)+80 {
+
+		// Плавно растворяются при выходе из Twilight-зоны
+		if !inTwilight {
+			m.fade -= 0.02
+		}
+
+		if m.fade <= 0 || m.y < -80 || m.x < -80 || m.x > float64(ScreenWidth)+80 {
 			g.medusas = append(g.medusas[:i], g.medusas[i+1:]...)
 			i--
 		}
@@ -64,31 +73,41 @@ func (g *Game) updateMedusas() {
 
 func (g *Game) drawMedusas(screen *ebiten.Image) {
 	for _, m := range g.medusas {
+		if m.fade <= 0 {
+			continue
+		}
 		x := float32(m.x)
 		y := float32(m.y)
-		pulse := float32(1.0 + 0.12*math.Sin(m.phase))
+		pulse := float32(1.0 + 0.10*math.Sin(m.phase))
 		r := m.size * pulse
 
-		var coreCol, glowCol color.RGBA
+		var coreR, coreG, coreB uint8
 		switch m.hue {
 		case 0:
-			coreCol = color.RGBA{110, 220, 255, 220}
-			glowCol = color.RGBA{60, 170, 255, 45}
+			coreR, coreG, coreB = 110, 220, 255
 		case 1:
-			coreCol = color.RGBA{180, 140, 255, 220}
-			glowCol = color.RGBA{120, 80, 255, 45}
+			coreR, coreG, coreB = 180, 140, 255
 		default:
-			coreCol = color.RGBA{110, 255, 200, 220}
-			glowCol = color.RGBA{60, 220, 160, 45}
+			coreR, coreG, coreB = 110, 255, 200
 		}
 
-		vector.FillCircle(screen, x, y, r*1.6, glowCol, true)
-		vector.FillCircle(screen, x, y, r, color.RGBA{coreCol.R, coreCol.G, coreCol.B, 170}, true)
-		vector.FillCircle(screen, x, y+2, r*0.55, color.RGBA{coreCol.R, coreCol.G, coreCol.B, 235}, true)
+		f := float64(m.fade)
+		aGlow := uint8(34 * f)
+		aBody := uint8(150 * f)
+		aCore := uint8(205 * f)
+		aTent := uint8(105 * f)
+
+		// Мягкое свечение (уменьшено, чтобы не заслоняло рыб)
+		vector.FillCircle(screen, x, y, r*1.25, color.NRGBA{coreR, coreG, coreB, aGlow}, true)
+		// Купол
+		vector.FillCircle(screen, x, y, r, color.NRGBA{coreR, coreG, coreB, aBody}, true)
+		// Внутреннее ядро
+		vector.FillCircle(screen, x, y+2, r*0.5, color.NRGBA{coreR, coreG, coreB, aCore}, true)
+		// Щупальца
 		for t := -2; t <= 2; t++ {
-			tx := x + float32(t)*r*0.28
-			wave := float32(math.Sin(float64(m.phase)+float64(t)*0.8)) * 5
-			vector.StrokeLine(screen, tx, y+r*0.6, tx+wave, y+r*1.9, 2, color.RGBA{coreCol.R, coreCol.G, coreCol.B, 120}, true)
+			tx := x + float32(t)*r*0.26
+			wave := float32(math.Sin(float64(m.phase)+float64(t)*0.8)) * 4
+			vector.StrokeLine(screen, tx, y+r*0.55, tx+wave, y+r*1.65, 1.8, color.NRGBA{coreR, coreG, coreB, aTent}, true)
 		}
 	}
 }
@@ -232,24 +251,20 @@ func (g *Game) drawLeviathan(screen *ebiten.Image) {
 	ly := float32(l.y)
 	sz := l.size
 
-	// Огромный силуэт: вытянутое тело
 	vector.FillCircle(screen, lx, ly, sz*0.45, c, true)
 
-	// Хвост (ИСПРАВЛЕНО: через fillPolygon вместо vector.FillTriangle)
 	fillPolygon(screen, [][2]float32{
 		{lx - sz*0.8, ly},
 		{lx - sz*0.3, ly - sz*0.25},
 		{lx - sz*0.3, ly + sz*0.25},
 	}, c)
 
-	// Спинной плавник
 	fillPolygon(screen, [][2]float32{
 		{lx - sz*0.1, ly - sz*0.4},
 		{lx + sz*0.3, ly - sz*0.7},
 		{lx + sz*0.2, ly - sz*0.3},
 	}, c)
 
-	// Слабый отблеск глаза (ИСПРАВЛЕНО: единый float32)
 	eyeX := lx + sz*0.28
 	eyeY := ly - sz*0.1
 	vector.FillCircle(screen, eyeX, eyeY, 4, color.RGBA{180, 240, 180, 90}, true)
@@ -258,20 +273,32 @@ func (g *Game) drawLeviathan(screen *ebiten.Image) {
 // ---------- СОЛНЕЧНЫЕ ЛУЧИ И ВОДОРОСЛИ (Sunlight) ----------
 
 func (g *Game) drawGodRays(screen *ebiten.Image) {
-	t := float64(g.tick) * 0.01
-	for i := 0; i < 6; i++ {
-		offset := float64(i)*120 + math.Sin(t+float64(i))*40
-		xTop := offset - 100
-		xBottom := offset + 120
-		alpha := uint8(18 + 8*math.Sin(t*1.3+float64(i)))
-		c := color.RGBA{130, 190, 255, alpha}
+	if texGodRay == nil {
+		return
+	}
+	t := float64(g.tick) * 0.008
 
-		fillPolygon(screen, [][2]float32{
-			{float32(xTop), 0},
-			{float32(xTop) + 70, 0},
-			{float32(xBottom) + 50, float32(ScreenHeight)},
-			{float32(xBottom), float32(ScreenHeight)},
-		}, c)
+	rays := []struct {
+		x     float64
+		angle float64
+		scale float64
+		alpha float64
+	}{
+		{115 + 25*math.Sin(t), 0.16, 0.88, 0.70},
+		{285 + 20*math.Sin(t*1.2+1.7), 0.05, 1.00, 0.95},
+		{430 + 25*math.Sin(t*0.9+3.1), -0.12, 0.82, 0.60},
+	}
+
+	for _, r := range rays {
+		op := &ebiten.DrawImageOptions{}
+		// Вращаем вокруг верхнего центра текстуры
+		op.GeoM.Translate(-70, 0)
+		op.GeoM.Scale(1.0, r.scale)
+		op.GeoM.Rotate(r.angle)
+		op.GeoM.Translate(r.x, -20)
+		op.ColorScale.ScaleAlpha(float32(r.alpha))
+		op.Blend = ebiten.BlendLighter
+		screen.DrawImage(texGodRay, op)
 	}
 }
 
@@ -313,7 +340,8 @@ func (g *Game) updateBiome() {
 	depth := g.scrollY / 10
 	g.biome = GetBiome(depth)
 
-	if g.biome == BiomeTwilight && rand.Float64() < 0.004 {
+	// Медуз мало: не больше 3 на экране и реже
+	if g.biome == BiomeTwilight && len(g.medusas) < 3 && rand.Float64() < 0.0014 {
 		g.SpawnMedusa()
 	}
 	g.updateMedusas()
@@ -337,7 +365,6 @@ func (g *Game) updateBiome() {
 	}
 
 	if g.tick%4 == 0 {
-		depth := g.scrollY / 10
 		if depth < 200 {
 			if len(g.particles) < 110 {
 				g.particles = append(g.particles, NewPlankton())
