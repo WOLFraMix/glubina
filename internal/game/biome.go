@@ -44,7 +44,7 @@ func (g *Game) SpawnMedusa() {
 		y:     float64(ScreenHeight + 60),
 		vx:    (rand.Float64() - 0.5) * 0.35,
 		vy:    -0.22 - rand.Float64()*0.28,
-		size:  float32(14 + rand.Float64()*12),
+		size:  float32(14 + rand.Float64()*14),
 		phase: rand.Float64() * math.Pi * 2,
 		hue:   rand.Intn(3),
 		fade:  1.0,
@@ -59,9 +59,9 @@ func (g *Game) updateMedusas() {
 		m.y += m.vy
 		m.phase += 0.04
 
-		// Плавно растворяются при выходе из Twilight-зоны
+		// Плавно растворяются при уходе из Twilight-зоны
 		if !inTwilight {
-			m.fade -= 0.02
+			m.fade -= 0.01
 		}
 
 		if m.fade <= 0 || m.y < -80 || m.x < -80 || m.x > float64(ScreenWidth)+80 {
@@ -97,13 +97,9 @@ func (g *Game) drawMedusas(screen *ebiten.Image) {
 		aCore := uint8(205 * f)
 		aTent := uint8(105 * f)
 
-		// Мягкое свечение (уменьшено, чтобы не заслоняло рыб)
 		vector.FillCircle(screen, x, y, r*1.25, color.NRGBA{coreR, coreG, coreB, aGlow}, true)
-		// Купол
 		vector.FillCircle(screen, x, y, r, color.NRGBA{coreR, coreG, coreB, aBody}, true)
-		// Внутреннее ядро
 		vector.FillCircle(screen, x, y+2, r*0.5, color.NRGBA{coreR, coreG, coreB, aCore}, true)
-		// Щупальца
 		for t := -2; t <= 2; t++ {
 			tx := x + float32(t)*r*0.26
 			wave := float32(math.Sin(float64(m.phase)+float64(t)*0.8)) * 4
@@ -115,12 +111,13 @@ func (g *Game) drawMedusas(screen *ebiten.Image) {
 // ---------- ПАДАЮЩИЕ КАМНИ (Abyss) ----------
 
 type FallingRock struct {
-	x, y   float64
-	vx, vy float64
-	radius float32
-	angle  float64
-	spin   float64
-	shape  []float32
+	x, y          float64
+	vx, vy        float64
+	radius        float32
+	angle         float64
+	spin          float64
+	shape         []float32
+	sonarHitTimer int
 }
 
 func (g *Game) SpawnFallingRock() {
@@ -146,6 +143,10 @@ func (g *Game) updateFallingRocks() {
 		r.x += r.vx
 		r.y += r.vy
 		r.angle += r.spin
+
+		if r.sonarHitTimer > 0 {
+			r.sonarHitTimer--
+		}
 
 		dist := math.Hypot(r.x-g.subX, r.y-g.subY)
 		if dist < float64(35+r.radius) {
@@ -291,7 +292,6 @@ func (g *Game) drawGodRays(screen *ebiten.Image) {
 
 	for _, r := range rays {
 		op := &ebiten.DrawImageOptions{}
-		// Вращаем вокруг верхнего центра текстуры
 		op.GeoM.Translate(-70, 0)
 		op.GeoM.Scale(1.0, r.scale)
 		op.GeoM.Rotate(r.angle)
@@ -340,8 +340,10 @@ func (g *Game) updateBiome() {
 	depth := g.scrollY / 10
 	g.biome = GetBiome(depth)
 
-	// Медуз мало: не больше 3 на экране и реже
-	if g.biome == BiomeTwilight && len(g.medusas) < 3 && rand.Float64() < 0.0014 {
+	// Медузы: иногда проплывают в Twilight, очень редко в Abyss
+	if g.biome == BiomeTwilight && len(g.medusas) < 5 && rand.Float64() < 0.003 {
+		g.SpawnMedusa()
+	} else if g.biome == BiomeAbyss && len(g.medusas) < 2 && rand.Float64() < 0.0008 {
 		g.SpawnMedusa()
 	}
 	g.updateMedusas()

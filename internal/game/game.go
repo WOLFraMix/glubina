@@ -203,6 +203,15 @@ func (g *Game) updatePlaying() {
 				m.sonarHitTimer = 120
 			}
 		}
+
+		// Сонар также опознаёт падающие камни только в момент прохождения волны
+		for i := range g.fallingRocks {
+			r := &g.fallingRocks[i]
+			dist := math.Hypot(r.x-g.subX, r.y-g.subY)
+			if math.Abs(dist-g.sonarRadius) < 50 {
+				r.sonarHitTimer = 120
+			}
+		}
 	}
 
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
@@ -295,14 +304,14 @@ func (g *Game) updatePlaying() {
 
 func (g *Game) updateSpeedLines() {
 	factor := g.descentSpeed / 0.45
-	if factor > 1.25 {
-		// Чем выше сложность — тем чаще штрихи
-		if rand.Float64() < 0.30*factor {
+	if factor > 1.25 && len(g.speedLines) < 18 {
+		spawnChance := 0.015 * (factor - 1.0)
+		if rand.Float64() < spawnChance {
 			g.speedLines = append(g.speedLines, SpeedLine{
 				x:      rand.Float64() * float64(ScreenWidth),
 				y:      float64(ScreenHeight) + 20,
-				length: 40 + rand.Float64()*80*factor,
-				speed:  (2.5 + rand.Float64()*2.5) * factor,
+				length: 25 + rand.Float64()*45*factor,
+				speed:  (2.5 + rand.Float64()*2.0) * factor,
 			})
 		}
 	}
@@ -321,10 +330,10 @@ func (g *Game) drawSpeedLines(screen *ebiten.Image) {
 		return
 	}
 	factor := g.descentSpeed / 0.45
-	alpha := uint8(math.Min(120, 25+(factor-1.0)*40))
-	c := color.NRGBA{150, 210, 255, alpha}
+	alpha := uint8(math.Min(75, 15+(factor-1.0)*25))
+	c := color.NRGBA{140, 200, 255, alpha}
 	for _, l := range g.speedLines {
-		vector.StrokeLine(screen, float32(l.x), float32(l.y), float32(l.x), float32(l.y+l.length), 2, c, true)
+		vector.StrokeLine(screen, float32(l.x), float32(l.y), float32(l.x), float32(l.y+l.length), 1.5, c, true)
 	}
 }
 
@@ -399,7 +408,6 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{0, 0, 0, 255})
 	}
 
-	// Скоростные штрихи (видны на Medium/Hard)
 	g.drawSpeedLines(screen)
 
 	if g.biome == BiomeHadal {
@@ -497,8 +505,11 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 		}
 	}
 
+	// Падающие камни подсвечиваются только если их коснулась волна сонара
 	for _, r := range g.fallingRocks {
-		vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 200}, true)
+		if r.sonarHitTimer > 0 {
+			vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 220}, true)
+		}
 	}
 }
 
