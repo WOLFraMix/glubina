@@ -63,8 +63,9 @@ func (g *Game) updateMonsters() {
 				m.x += m.vx
 				m.y += m.vy
 			} else {
+				// Уплывает вверх и с учётом нашего спуска
 				m.vy = -3.0
-				m.y += m.vy
+				m.y += m.vy - g.descentSpeed*0.5
 				m.x += m.vx * 0.5
 			}
 		} else {
@@ -74,7 +75,8 @@ func (g *Game) updateMonsters() {
 				m.vy = -1.8
 			}
 
-			m.y += m.vy * speedMult
+			// ИСПРАВЛЕНО: рыбы поднимаются быстрее при быстром спуске
+			m.y += m.vy*speedMult - g.descentSpeed*1.0
 			m.x += m.vx * speedMult
 
 			if m.isLure && g.lightOn {
@@ -95,7 +97,6 @@ func (g *Game) updateMonsters() {
 		// Коллизия: для угря учитываем вытянутую форму
 		collided := false
 		if m.shape == 1 && !m.isAngler {
-			// Угорь: полуширина ~0.5r, полувысота ~1.9r
 			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*0.55 + 32)
 			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*1.9 + 32)
 			if dx*dx+dy*dy < 1.0 {
@@ -144,7 +145,6 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 				op := &ebiten.DrawImageOptions{}
 				scale := float64(r) / 52.0
 				op.GeoM.Scale(scale, scale)
-				// В текстуре тело в (100, 118)
 				op.GeoM.Translate(x-100*scale, y-118*scale)
 				if g.lightOn && g.lightOnTimer > 120 {
 					op.ColorScale.Scale(1.2, 0.95, 0.95, 1.0)
@@ -174,12 +174,10 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 
 		op := &ebiten.DrawImageOptions{}
 		if m.shape == 0 {
-			// Круглая: 128x128, центр (64,64), радиус тела 36
 			scale := float64(r) / 36.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-64*scale, y-64*scale)
 		} else {
-			// Угорь: 80x240, центр (40,120), длина тела 180 => 4*r
 			scale := float64(r) * 4.0 / 180.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-40*scale, y-120*scale)

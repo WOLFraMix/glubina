@@ -53,6 +53,8 @@ type Game struct {
 	subSonarTimer int
 
 	wallCooldown int
+	itemTimer    int
+	fogTimer     int
 
 	particles    []Particle
 	monsters     []Monster
@@ -104,6 +106,8 @@ func (g *Game) Reset() {
 	g.sonarRadius = 0
 	g.subSonarTimer = 0
 	g.wallCooldown = 0
+	g.itemTimer = 180
+	g.fogTimer = 900
 	g.cameraShake = 0
 	g.biome = BiomeSunlight
 	g.monsters = nil
@@ -204,7 +208,6 @@ func (g *Game) updatePlaying() {
 			}
 		}
 
-		// Сонар также опознаёт падающие камни только в момент прохождения волны
 		for i := range g.fallingRocks {
 			r := &g.fallingRocks[i]
 			dist := math.Hypot(r.x-g.subX, r.y-g.subY)
@@ -241,7 +244,6 @@ func (g *Game) updatePlaying() {
 	g.scrollY += descentSpeed
 
 	g.updateSpeedLines()
-
 	g.updateSubmarine()
 	g.updateMonsters()
 	g.updateItems()
@@ -250,13 +252,12 @@ func (g *Game) updatePlaying() {
 	g.updateWalls()
 	g.updateBiome()
 
+	// Монстры и стаи
 	monsterRate := 0.006
-	itemRate := 0.0018
 	if depth > 200 && depth < 500 {
 		monsterRate = 0.010
 	} else if depth >= 500 {
 		monsterRate = 0.014
-		itemRate = 0.0014
 	}
 	if g.difficulty == DiffHard {
 		monsterRate *= 1.25
@@ -265,24 +266,43 @@ func (g *Game) updatePlaying() {
 	if rand.Float64() < monsterRate {
 		g.SpawnMonster()
 	}
-	if rand.Float64() < itemRate {
-		g.SpawnItem()
-	}
 	if rand.Float64() < 0.004 {
 		g.SpawnSchool()
 	}
 
-	fogRate := 0.0004
-	if depth > 700 {
-		fogRate += (depth - 700) / 400.0 * 0.016
-		if fogRate > 0.03 {
-			fogRate = 0.03
+	// КИСЛОРОД: стабильный таймер + ускорение при нехватке
+	g.itemTimer--
+	if g.itemTimer <= 0 {
+		if len(g.items) < 4 {
+			g.SpawnItem()
+		}
+		if g.O2 < 40 {
+			g.itemTimer = 110 + rand.Intn(60) // 2–3 сек
+		} else {
+			g.itemTimer = 300 + rand.Intn(180) // 5–8 сек
 		}
 	}
-	if rand.Float64() < fogRate && len(g.fogs) < 14 {
-		g.SpawnFog()
+
+	// ДЫМКА: редко, по таймеру, максимум 3–4 облака
+	if depth > 100 {
+		g.fogTimer--
+		if g.fogTimer <= 0 {
+			maxFogs := 3
+			if depth > 700 {
+				maxFogs = 4
+			}
+			if len(g.fogs) < maxFogs {
+				g.SpawnFog()
+			}
+			if depth > 700 {
+				g.fogTimer = 420 + rand.Intn(240) // 7–11 сек
+			} else {
+				g.fogTimer = 660 + rand.Intn(360) // 11–17 сек
+			}
+		}
 	}
 
+	// Скалы после 500м
 	if depth > 500 && g.wallCooldown == 0 {
 		lastWallFar := true
 		if len(g.walls) > 0 {
@@ -505,7 +525,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 		}
 	}
 
-	// Падающие камни подсвечиваются только если их коснулась волна сонара
 	for _, r := range g.fallingRocks {
 		if r.sonarHitTimer > 0 {
 			vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 220}, true)

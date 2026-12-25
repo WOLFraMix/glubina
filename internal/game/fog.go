@@ -16,22 +16,21 @@ type DarkFog struct {
 }
 
 func (g *Game) SpawnFog() {
-	depth := g.scrollY / 10
-
 	startX := -300.0
-	vx := 0.6 + rand.Float64()*1.1
+	vx := 0.6 + rand.Float64()*0.9
 	if rand.Float64() < 0.5 {
 		startX = float64(ScreenWidth) + 300
 		vx = -vx
 	}
 
-	w := float32(380 + rand.Intn(240))
-	h := float32(300 + rand.Intn(320))
+	w := float32(220 + rand.Intn(160))
+	h := float32(180 + rand.Intn(180))
+	alpha := uint8(75)
 
-	// В бездне (700+) дымка плотнее и шире
-	if depth > 700 {
-		w += 120
-		h += 100
+	if g.scrollY/10 > 700 {
+		w += 40
+		h += 40
+		alpha = 90
 	}
 
 	g.fogs = append(g.fogs, DarkFog{
@@ -40,7 +39,7 @@ func (g *Game) SpawnFog() {
 		width:  w,
 		height: h,
 		vx:     vx,
-		alpha:  210,
+		alpha:  alpha,
 	})
 }
 
@@ -52,7 +51,6 @@ func (g *Game) updateFogs() {
 		halfW := float64(f.width) / 2
 		halfH := float64(f.height) / 2
 
-		// Свет рассеивает дымку, если батискаф внутри неё
 		if g.lightOn {
 			if g.subX > f.x-halfW && g.subX < f.x+halfW &&
 				g.subY > f.y-halfH && g.subY < f.y+halfH {
@@ -71,11 +69,10 @@ func (g *Game) updateFogs() {
 
 func (g *Game) drawFogs(screen *ebiten.Image) {
 	for _, f := range g.fogs {
-		c := color.RGBA{0, 0, 0, f.alpha}
+		c := color.RGBA{0, 0, 5, f.alpha}
+		// 3 круга вместо 5 — дымка полупрозрачная, а не сплошной чёрный экран
 		vector.FillCircle(screen, float32(f.x), float32(f.y), f.height/2, c, true)
 		vector.FillCircle(screen, float32(f.x)+f.width/4, float32(f.y)-f.height/4, f.height/2, c, true)
 		vector.FillCircle(screen, float32(f.x)-f.width/4, float32(f.y)+f.height/4, f.height/2, c, true)
-		vector.FillCircle(screen, float32(f.x)+f.width/2, float32(f.y), f.height/2.5, c, true)
-		vector.FillCircle(screen, float32(f.x)-f.width/2, float32(f.y), f.height/2.5, c, true)
 	}
 }
