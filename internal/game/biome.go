@@ -59,7 +59,6 @@ func (g *Game) updateMedusas() {
 		m.y += m.vy
 		m.phase += 0.04
 
-		// Плавно растворяются при уходе из Twilight-зоны
 		if !inTwilight {
 			m.fade -= 0.01
 		}
@@ -340,7 +339,6 @@ func (g *Game) updateBiome() {
 	depth := g.scrollY / 10
 	g.biome = GetBiome(depth)
 
-	// Медузы: иногда проплывают в Twilight, очень редко в Abyss
 	if g.biome == BiomeTwilight && len(g.medusas) < 5 && rand.Float64() < 0.003 {
 		g.SpawnMedusa()
 	} else if g.biome == BiomeAbyss && len(g.medusas) < 2 && rand.Float64() < 0.0008 {
@@ -359,20 +357,20 @@ func (g *Game) updateBiome() {
 		}
 		g.updateLeviathan()
 
-		if g.cameraShake < 3.0 {
-			g.cameraShake += 0.01
+		// Редкие короткие толчки давления вместо постоянной тряски
+		if g.shakeTimer <= 0 && rand.Float64() < 0.0035 {
+			g.shakeTimer = 18
+			g.shakeAmp = 2.4
 		}
-	} else {
-		g.cameraShake = 0
 	}
 
 	if g.tick%4 == 0 {
 		if depth < 200 {
-			if len(g.particles) < 110 {
+			if len(g.particles) < 100 {
 				g.particles = append(g.particles, NewPlankton())
 			}
 		} else if depth < 700 {
-			if len(g.particles) < 110 {
+			if len(g.particles) < 100 {
 				g.particles = append(g.particles, NewSnow())
 			}
 		}

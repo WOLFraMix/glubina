@@ -80,13 +80,20 @@ func NewSmoke(x, y float64) Particle {
 }
 
 func (g *Game) updateParticles() {
+	deep := g.scrollY/10 >= 700
+
 	for i := 0; i < len(g.particles); i++ {
 		p := &g.particles[i]
 		switch p.kind {
 		case PartBubble:
-			// Скорость подъёма пузырьков усиливается при быстром спуске
 			p.y -= p.speed + g.descentSpeed*1.1
 			if p.y < -10 {
+				// В бездне часть пузырьков постепенно исчезает
+				if deep && rand.Float64() < 0.5 {
+					g.particles = append(g.particles[:i], g.particles[i+1:]...)
+					i--
+					continue
+				}
 				g.particles[i] = NewParticle()
 				g.particles[i].y = float64(ScreenHeight) + 10
 			}
@@ -97,6 +104,11 @@ func (g *Game) updateParticles() {
 				p.y = -10
 				p.x = rand.Float64() * float64(ScreenWidth)
 			} else if p.y < -10 {
+				if deep {
+					g.particles = append(g.particles[:i], g.particles[i+1:]...)
+					i--
+					continue
+				}
 				p.y = float64(ScreenHeight) + 10
 				p.x = rand.Float64() * float64(ScreenWidth)
 			}
@@ -107,6 +119,11 @@ func (g *Game) updateParticles() {
 				p.y = -10
 				p.x = rand.Float64() * float64(ScreenWidth)
 			} else if p.y < -10 {
+				if deep {
+					g.particles = append(g.particles[:i], g.particles[i+1:]...)
+					i--
+					continue
+				}
 				p.y = float64(ScreenHeight) + 10
 				p.x = rand.Float64() * float64(ScreenWidth)
 			}
@@ -119,7 +136,6 @@ func (g *Game) updateParticles() {
 				g.particles = append(g.particles[:i], g.particles[i+1:]...)
 				i--
 			} else {
-				// Затухание дыма со временем (раньше было наоборот)
 				p.alpha = uint8(float64(p.life) / float64(p.maxLife) * 200)
 			}
 		}

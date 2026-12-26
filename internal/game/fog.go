@@ -23,14 +23,14 @@ func (g *Game) SpawnFog() {
 		vx = -vx
 	}
 
-	w := float32(220 + rand.Intn(160))
-	h := float32(180 + rand.Intn(180))
-	alpha := uint8(75)
+	w := float32(260 + rand.Intn(180))
+	h := float32(220 + rand.Intn(200))
+	alpha := uint8(105)
 
 	if g.scrollY/10 > 700 {
 		w += 40
 		h += 40
-		alpha = 90
+		alpha = 130
 	}
 
 	g.fogs = append(g.fogs, DarkFog{
@@ -70,7 +70,6 @@ func (g *Game) updateFogs() {
 func (g *Game) drawFogs(screen *ebiten.Image) {
 	for _, f := range g.fogs {
 		c := color.RGBA{0, 0, 5, f.alpha}
-		// 3 круга вместо 5 — дымка полупрозрачная, а не сплошной чёрный экран
 		vector.FillCircle(screen, float32(f.x), float32(f.y), f.height/2, c, true)
 		vector.FillCircle(screen, float32(f.x)+f.width/4, float32(f.y)-f.height/4, f.height/2, c, true)
 		vector.FillCircle(screen, float32(f.x)-f.width/4, float32(f.y)+f.height/4, f.height/2, c, true)

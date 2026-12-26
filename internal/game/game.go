@@ -67,7 +67,8 @@ type Game struct {
 	leviathan    *Leviathan
 	speedLines   []SpeedLine
 
-	cameraShake float64
+	shakeTimer  int
+	shakeAmp    float64
 	frameBuffer *ebiten.Image
 
 	lightImage *ebiten.Image
@@ -107,8 +108,9 @@ func (g *Game) Reset() {
 	g.subSonarTimer = 0
 	g.wallCooldown = 0
 	g.itemTimer = 180
-	g.fogTimer = 900
-	g.cameraShake = 0
+	g.fogTimer = 240
+	g.shakeTimer = 0
+	g.shakeAmp = 0
 	g.biome = BiomeSunlight
 	g.monsters = nil
 	g.items = nil
@@ -121,7 +123,7 @@ func (g *Game) Reset() {
 	g.speedLines = nil
 
 	g.particles = nil
-	for i := 0; i < 60; i++ {
+	for i := 0; i < 45; i++ {
 		g.particles = append(g.particles, NewParticle())
 	}
 }
@@ -164,6 +166,9 @@ func (g *Game) updatePlaying() {
 	}
 	if g.wallCooldown > 0 {
 		g.wallCooldown--
+	}
+	if g.shakeTimer > 0 {
+		g.shakeTimer--
 	}
 
 	g.lightOn = ebiten.IsKeyPressed(ebiten.KeyShiftLeft) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
@@ -252,7 +257,6 @@ func (g *Game) updatePlaying() {
 	g.updateWalls()
 	g.updateBiome()
 
-	// Монстры и стаи
 	monsterRate := 0.006
 	if depth > 200 && depth < 500 {
 		monsterRate = 0.010
@@ -270,7 +274,7 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	// КИСЛОРОД: стабильный таймер + ускорение при нехватке
+	// Кислород: стабильный таймер + ускорение при нехватке
 	g.itemTimer--
 	if g.itemTimer <= 0 {
 		if len(g.items) < 4 {
@@ -283,26 +287,25 @@ func (g *Game) updatePlaying() {
 		}
 	}
 
-	// ДЫМКА: редко, по таймеру, максимум 3–4 облака
-	if depth > 100 {
+	// Дымка: заметная, но не заливающая экран
+	if depth > 120 {
 		g.fogTimer--
 		if g.fogTimer <= 0 {
-			maxFogs := 3
+			maxFogs := 4
 			if depth > 700 {
-				maxFogs = 4
+				maxFogs = 5
 			}
 			if len(g.fogs) < maxFogs {
 				g.SpawnFog()
 			}
 			if depth > 700 {
-				g.fogTimer = 420 + rand.Intn(240) // 7–11 сек
+				g.fogTimer = 240 + rand.Intn(180) // 4–7 сек
 			} else {
-				g.fogTimer = 660 + rand.Intn(360) // 11–17 сек
+				g.fogTimer = 360 + rand.Intn(240) // 6–10 сек
 			}
 		}
 	}
 
-	// Скалы после 500м
 	if depth > 500 && g.wallCooldown == 0 {
 		lastWallFar := true
 		if len(g.walls) > 0 {
@@ -397,7 +400,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 }
 
 func (g *Game) drawPlaying(screen *ebiten.Image) {
-	useBuffer := g.cameraShake > 0.2 && g.frameBuffer != nil
+	useBuffer := g.shakeTimer > 0 && g.frameBuffer != nil
 	var target *ebiten.Image = screen
 	if useBuffer {
 		target = g.frameBuffer
@@ -406,8 +409,12 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	g.drawScene(target)
 
 	if useBuffer {
-		shakeX := (rand.Float64() - 0.5) * g.cameraShake * 2
-		shakeY := (rand.Float64() - 0.5) * g.cameraShake * 2
+		amp := g.shakeAmp * (float64(g.shakeTimer) / 18.0)
+		if amp < 0.3 {
+			amp = 0.3
+		}
+		shakeX := (rand.Float64() - 0.5) * amp * 2
+		shakeY := (rand.Float64() - 0.5) * amp * 2
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(shakeX, shakeY)
 		screen.DrawImage(g.frameBuffer, op)
