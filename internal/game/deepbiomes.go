@@ -16,7 +16,7 @@ type BoneSkeleton struct {
 	scale float32
 	angle float64
 	spin  float64
-	kind  int // 0 = ribs, 1 = spine, 2 = skull
+	kind  int
 	phase float64
 }
 
@@ -54,42 +54,36 @@ func (g *Game) drawBones(screen *ebiten.Image) {
 		boneColor := color.RGBA{75, 95, 78, 230}
 		accentColor := color.RGBA{120, 200, 140, 110}
 
-		// Фоновое зелёное свечение от бактерий
 		vector.FillCircle(screen, x, y, s*1.2, color.NRGBA{70, 190, 110, 18}, true)
 
 		switch b.kind {
-		case 0: // Рёбра
+		case 0:
 			for i := -2; i <= 2; i++ {
 				rx := x + float32(i)*s*0.22
 				vector.StrokeLine(screen, rx, y-s*0.55, rx+float32(i)*s*0.12, y+s*0.55, 3.5, boneColor, true)
 			}
 			vector.StrokeLine(screen, x-s*0.65, y, x+s*0.65, y, 4.5, boneColor, true)
-			// Светящиеся точки на рёбрах
 			for i := -1; i <= 1; i++ {
 				vector.FillCircle(screen, x+float32(i)*s*0.25, y, 2.5, accentColor, true)
 			}
-		case 1: // Позвоночник
+		case 1:
 			segs := 7
 			for i := 0; i < segs; i++ {
 				px := x + float32(i-segs/2)*s*0.18
 				vector.FillCircle(screen, px, y, s*0.13, boneColor, true)
 				vector.FillCircle(screen, px, y, s*0.05, accentColor, true)
 			}
-		default: // Череп
+		default:
 			vector.FillCircle(screen, x, y, s*0.36, boneColor, true)
-			// Глазницы
 			vector.FillCircle(screen, x-s*0.13, y-s*0.08, s*0.09, color.RGBA{8, 14, 10, 255}, true)
 			vector.FillCircle(screen, x+s*0.13, y-s*0.08, s*0.09, color.RGBA{8, 14, 10, 255}, true)
-			// Свечение в глазницах
 			vector.FillCircle(screen, x-s*0.13, y-s*0.08, s*0.035, accentColor, true)
 			vector.FillCircle(screen, x+s*0.13, y-s*0.08, s*0.035, accentColor, true)
-			// Пасть
 			fillPolygon(screen, [][2]float32{
 				{x - s*0.26, y + s*0.14},
 				{x + s*0.26, y + s*0.14},
 				{x, y + s*0.46},
 			}, color.RGBA{28, 40, 30, 210})
-			// Зубы
 			for i := -1; i <= 1; i++ {
 				tx := x + float32(i)*s*0.12
 				fillPolygon(screen, [][2]float32{
@@ -158,17 +152,14 @@ func (g *Game) drawSulfurVents(screen *ebiten.Image) {
 		r := v.radius
 		pulse := float32(0.85 + 0.15*math.Sin(v.phase))
 
-		// Внешнее красное свечение
 		vector.FillCircle(screen, x, y, r*2.8*pulse, color.NRGBA{255, 70, 15, 22}, true)
-		// Тёмное жерло
 		vector.FillCircle(screen, x, y, r*1.6, color.RGBA{18, 10, 6, 255}, true)
 		vector.FillCircle(screen, x, y, r*1.3, color.RGBA{40, 18, 8, 240}, true)
-		// Красное свечение внутри
 		vector.FillCircle(screen, x, y, r*1.1*pulse, color.RGBA{150, 45, 15, 230}, true)
 		vector.FillCircle(screen, x, y, r*0.85*pulse, color.RGBA{230, 95, 25, 240}, true)
 		vector.FillCircle(screen, x, y, r*0.55*pulse, color.RGBA{255, 200, 80, 255}, true)
 		vector.FillCircle(screen, x, y, r*0.25, color.RGBA{255, 250, 220, 255}, true)
-		// Искры
+
 		for i := 0; i < 4; i++ {
 			ang := rand.Float64() * math.Pi * 2
 			dist := rand.Float64() * float64(r) * 0.8
@@ -184,7 +175,7 @@ func (g *Game) drawSulfurVents(screen *ebiten.Image) {
 type CrystalCluster struct {
 	x, y  float64
 	size  float32
-	hue   int // 0 = cyan, 1 = purple, 2 = pink
+	hue   int
 	phase float64
 }
 
@@ -228,10 +219,8 @@ func (g *Game) drawCrystals(screen *ebiten.Image) {
 
 		pulse := float32(0.85 + 0.15*math.Sin(c.phase))
 
-		// Внешнее свечение
 		vector.FillCircle(screen, x, y, s*1.5*pulse, color.NRGBA{cr, cg, cb, 28}, true)
 
-		// Главный кристалл (ромб)
 		fillPolygon(screen, [][2]float32{
 			{x, y - s},
 			{x + s*0.45*pulse, y - s*0.05},
@@ -240,7 +229,6 @@ func (g *Game) drawCrystals(screen *ebiten.Image) {
 			{x - s*0.45*pulse, y - s*0.05},
 		}, color.NRGBA{cr, cg, cb, 220})
 
-		// Внутренняя грань (блик)
 		fillPolygon(screen, [][2]float32{
 			{x, y - s*0.9},
 			{x + s*0.25*pulse, y - s*0.1},
@@ -248,7 +236,6 @@ func (g *Game) drawCrystals(screen *ebiten.Image) {
 			{x - s*0.15*pulse, y - s*0.1},
 		}, color.NRGBA{255, 255, 255, 115})
 
-		// Маленькие кристаллики вокруг
 		for i := 0; i < 3; i++ {
 			ang := float64(i)*2*math.Pi/3 + c.phase
 			ox := x + float32(math.Cos(ang))*s*0.6
@@ -270,7 +257,7 @@ type RuinPillar struct {
 	x, y   float64
 	width  float32
 	height float32
-	kind   int // 0 = pillar, 1 = arch, 2 = obelisk
+	kind   int
 	phase  float64
 }
 
@@ -309,40 +296,32 @@ func (g *Game) drawRuins(screen *ebiten.Image) {
 		shadowColor := color.RGBA{22, 28, 26, 200}
 
 		switch r.kind {
-		case 0: // Колонна
+		case 0:
 			vector.FillRect(screen, x-w/2, y-h, w, h, baseColor, true)
-			// Капитель
 			vector.FillRect(screen, x-w*0.75, y-h, w*1.5, h*0.08, accentColor, true)
 			vector.FillRect(screen, x-w*0.65, y-h*0.96, w*1.3, h*0.04, baseColor, true)
-			// База
 			vector.FillRect(screen, x-w*0.6, y-h*0.08, w*1.2, h*0.08, accentColor, true)
-			// Вертикальные борозды
 			for i := -1; i <= 1; i++ {
 				vector.StrokeLine(screen, x+float32(i)*w*0.2, y-h*0.9, x+float32(i)*w*0.2, y-h*0.1, 1.5, shadowColor, true)
 			}
-			// Трещина
 			vector.StrokeLine(screen, x-w*0.25, y-h*0.65, x+w*0.25, y-h*0.45, 2, shadowColor, true)
-		case 1: // Арка
+		case 1:
 			pillarW := w * 0.32
 			vector.FillRect(screen, x-w*0.85, y-h, pillarW, h, baseColor, true)
 			vector.FillRect(screen, x+w*0.85-pillarW, y-h, pillarW, h, baseColor, true)
-			// Верхняя перемычка
 			vector.FillRect(screen, x-w*0.85, y-h, w*1.7, h*0.14, accentColor, true)
-			// Декоративный замок
 			vector.FillRect(screen, x-w*0.15, y-h, w*0.3, h*0.2, baseColor, true)
 			vector.FillCircle(screen, x, y-h*0.1, w*0.12, accentColor, true)
-		default: // Обелиск
+		default:
 			fillPolygon(screen, [][2]float32{
 				{x - w*0.5, y},
 				{x - w*0.3, y - h},
 				{x + w*0.3, y - h},
 				{x + w*0.5, y},
 			}, baseColor)
-			// Светящийся символ
 			crest := float32(0.7 + 0.3*math.Sin(r.phase))
 			vector.FillCircle(screen, x, y-h*0.65, w*0.18*crest, color.NRGBA{100, 220, 190, 220}, true)
 			vector.FillCircle(screen, x, y-h*0.65, w*0.32*crest, color.NRGBA{80, 200, 170, 45}, true)
-			// Горизонтальные полосы
 			for i := 1; i <= 3; i++ {
 				lineY := y - h*float32(i)*0.22
 				halfW := w * (0.5 - float32(i)*0.08)
@@ -388,11 +367,9 @@ func (g *Game) drawLavaCracks(screen *ebiten.Image) {
 		w := c.width
 		pulse := float32(0.7 + 0.3*math.Sin(c.phase))
 
-		// Огромное красное свечение вокруг трещины
 		vector.FillCircle(screen, x, y, w*1.1*pulse, color.NRGBA{255, 60, 10, 25}, true)
 		vector.FillCircle(screen, x, y, w*0.7*pulse, color.NRGBA{255, 100, 20, 55}, true)
 
-		// Тёмная база трещины
 		fillPolygon(screen, [][2]float32{
 			{x - w*0.5, y - 4},
 			{x - w*0.35, y - 8},
@@ -402,7 +379,6 @@ func (g *Game) drawLavaCracks(screen *ebiten.Image) {
 			{x - w*0.3, y + 6},
 		}, color.RGBA{28, 8, 4, 255})
 
-		// Яркая лава внутри
 		fillPolygon(screen, [][2]float32{
 			{x - w*0.4, y - 2},
 			{x - w*0.25, y - 5},
@@ -412,14 +388,13 @@ func (g *Game) drawLavaCracks(screen *ebiten.Image) {
 			{x - w*0.2, y + 3},
 		}, color.NRGBA{255, 140, 40, uint8(220 + 35*pulse)})
 
-		// Раскалённое ядро
 		vector.FillRect(screen, x-w*0.2, y-2, w*0.4, 3, color.RGBA{255, 240, 160, 255}, true)
 
-		// Восходящие искры
+		// ИСПРАВЛЕНО: все вычисления в float32
 		for i := 0; i < 3; i++ {
-			px := x + (rand.Float64()-0.5)*float64(w)*0.6
-			py := y - rand.Float64()*20 - 5
-			vector.FillCircle(screen, float32(px), float32(py), 1.8, color.RGBA{255, 220, 120, 220}, true)
+			px := x + (float32(rand.Float64())-0.5)*w*0.6
+			py := y - float32(rand.Float64())*20 - 5
+			vector.FillCircle(screen, px, py, 1.8, color.RGBA{255, 220, 120, 220}, true)
 		}
 	}
 }
