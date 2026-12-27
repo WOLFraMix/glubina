@@ -14,17 +14,34 @@ const (
 	BiomeTwilight
 	BiomeAbyss
 	BiomeHadal
+	BiomeBoneField
+	BiomeSulfurVents
+	BiomeCrystalCaves
+	BiomeRuins
+	BiomeCore
 )
 
 func GetBiome(depth float64) int {
-	if depth < 200 {
+	switch {
+	case depth < 200:
 		return BiomeSunlight
-	} else if depth < 500 {
+	case depth < 500:
 		return BiomeTwilight
-	} else if depth < 700 {
+	case depth < 700:
 		return BiomeAbyss
+	case depth < 1000:
+		return BiomeHadal
+	case depth < 1200:
+		return BiomeBoneField
+	case depth < 1400:
+		return BiomeSulfurVents
+	case depth < 1600:
+		return BiomeCrystalCaves
+	case depth < 1800:
+		return BiomeRuins
+	default:
+		return BiomeCore
 	}
-	return BiomeHadal
 }
 
 // ---------- МЕДУЗЫ (Twilight) ----------
@@ -357,10 +374,43 @@ func (g *Game) updateBiome() {
 		}
 		g.updateLeviathan()
 
-		// Редкие короткие толчки давления вместо постоянной тряски
 		if g.shakeTimer <= 0 && rand.Float64() < 0.0035 {
 			g.shakeTimer = 18
 			g.shakeAmp = 2.4
+		}
+	}
+
+	// Декор новых биомов
+	switch g.biome {
+	case BiomeBoneField:
+		if rand.Float64() < 0.004 {
+			g.SpawnBone()
+		}
+		g.updateBones()
+	case BiomeSulfurVents:
+		if rand.Float64() < 0.007 {
+			g.SpawnSulfurVent()
+		}
+		g.updateSulfurVents()
+	case BiomeCrystalCaves:
+		if rand.Float64() < 0.005 {
+			g.SpawnCrystal()
+		}
+		g.updateCrystals()
+	case BiomeRuins:
+		if rand.Float64() < 0.004 {
+			g.SpawnRuin()
+		}
+		g.updateRuins()
+	case BiomeCore:
+		if rand.Float64() < 0.010 {
+			g.SpawnLavaCrack()
+		}
+		g.updateLavaCracks()
+		// В Ядре тряска чаще
+		if g.shakeTimer <= 0 && rand.Float64() < 0.008 {
+			g.shakeTimer = 20
+			g.shakeAmp = 3.0
 		}
 	}
 

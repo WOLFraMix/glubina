@@ -30,6 +30,16 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 		zoneName = "THE ABYSS"
 	case BiomeHadal:
 		zoneName = "HADAL TRENCH"
+	case BiomeBoneField:
+		zoneName = "BONE FIELD"
+	case BiomeSulfurVents:
+		zoneName = "SULFUR VENTS"
+	case BiomeCrystalCaves:
+		zoneName = "CRYSTAL CAVES"
+	case BiomeRuins:
+		zoneName = "SUNKEN RUINS"
+	case BiomeCore:
+		zoneName = "THE CORE"
 	}
 
 	modeTag := "[EASY]"

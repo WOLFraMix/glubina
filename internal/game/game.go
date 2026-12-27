@@ -67,6 +67,13 @@ type Game struct {
 	leviathan    *Leviathan
 	speedLines   []SpeedLine
 
+	// Декор новых биомов
+	bones       []BoneSkeleton
+	sulfurVents []SulfurVent
+	crystals    []CrystalCluster
+	ruins       []RuinPillar
+	lavaCracks  []LavaCrack
+
 	shakeTimer  int
 	shakeAmp    float64
 	frameBuffer *ebiten.Image
@@ -121,6 +128,11 @@ func (g *Game) Reset() {
 	g.fallingRocks = nil
 	g.leviathan = nil
 	g.speedLines = nil
+	g.bones = nil
+	g.sulfurVents = nil
+	g.crystals = nil
+	g.ruins = nil
+	g.lavaCracks = nil
 
 	g.particles = nil
 	for i := 0; i < 45; i++ {
@@ -274,20 +286,20 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	// Кислород: стабильный таймер + ускорение при нехватке
+	// Кислород
 	g.itemTimer--
 	if g.itemTimer <= 0 {
 		if len(g.items) < 4 {
 			g.SpawnItem()
 		}
 		if g.O2 < 40 {
-			g.itemTimer = 110 + rand.Intn(60) // 2–3 сек
+			g.itemTimer = 110 + rand.Intn(60)
 		} else {
-			g.itemTimer = 300 + rand.Intn(180) // 5–8 сек
+			g.itemTimer = 300 + rand.Intn(180)
 		}
 	}
 
-	// Дымка: заметная, но не заливающая экран
+	// Дымка
 	if depth > 120 {
 		g.fogTimer--
 		if g.fogTimer <= 0 {
@@ -299,9 +311,9 @@ func (g *Game) updatePlaying() {
 				g.SpawnFog()
 			}
 			if depth > 700 {
-				g.fogTimer = 240 + rand.Intn(180) // 4–7 сек
+				g.fogTimer = 240 + rand.Intn(180)
 			} else {
-				g.fogTimer = 360 + rand.Intn(240) // 6–10 сек
+				g.fogTimer = 360 + rand.Intn(240)
 			}
 		}
 	}
@@ -433,6 +445,30 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{2, 0, 5, 255})
 	case BiomeHadal:
 		screen.Fill(color.RGBA{0, 0, 0, 255})
+	case BiomeBoneField:
+		screen.Fill(color.RGBA{4, 14, 10, 255})
+	case BiomeSulfurVents:
+		screen.Fill(color.RGBA{20, 8, 4, 255})
+	case BiomeCrystalCaves:
+		screen.Fill(color.RGBA{8, 4, 18, 255})
+	case BiomeRuins:
+		screen.Fill(color.RGBA{6, 10, 8, 255})
+	case BiomeCore:
+		screen.Fill(color.RGBA{25, 4, 2, 255})
+	}
+
+	// Фоновый декор биомов
+	switch g.biome {
+	case BiomeBoneField:
+		g.drawBones(screen)
+	case BiomeSulfurVents:
+		g.drawSulfurVents(screen)
+	case BiomeCrystalCaves:
+		g.drawCrystals(screen)
+	case BiomeRuins:
+		g.drawRuins(screen)
+	case BiomeCore:
+		g.drawLavaCracks(screen)
 	}
 
 	g.drawSpeedLines(screen)
