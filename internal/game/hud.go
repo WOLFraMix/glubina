@@ -60,5 +60,9 @@ func (g *Game) drawHUD(screen *ebiten.Image) {
 		text += "\nSONAR: COOLDOWN"
 	}
 
+	if n := g.attachedParasiteCount(); n > 0 {
+		text += fmt.Sprintf("\nPARASITES: %d !!", n)
+	}
+
 	ebitenutil.DebugPrintAt(screen, text, ScreenWidth-190, 20)
 }

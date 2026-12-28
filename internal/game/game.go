@@ -58,6 +58,7 @@ type Game struct {
 
 	particles    []Particle
 	monsters     []Monster
+	parasites    []Parasite
 	items        []Item
 	schools      []School
 	fogs         []DarkFog
@@ -67,7 +68,6 @@ type Game struct {
 	leviathan    *Leviathan
 	speedLines   []SpeedLine
 
-	// Декор новых биомов
 	bones       []BoneSkeleton
 	sulfurVents []SulfurVent
 	crystals    []CrystalCluster
@@ -86,6 +86,7 @@ func NewGame() *Game {
 	CreateCracks()
 	InitTextures()
 	texGodRay = CreateGodRayTexture()
+	texParasite = createParasiteTexture()
 
 	g := &Game{
 		state:       StateMenu,
@@ -120,6 +121,7 @@ func (g *Game) Reset() {
 	g.shakeAmp = 0
 	g.biome = BiomeSunlight
 	g.monsters = nil
+	g.parasites = nil
 	g.items = nil
 	g.schools = nil
 	g.fogs = nil
@@ -239,10 +241,20 @@ func (g *Game) updatePlaying() {
 		g.sonarRadius = 40
 		g.sonarCooldown = 240
 		g.subSonarTimer = 120
+
+		// Сонар стряхивает всех прилипших паразитов
+		for i := range g.parasites {
+			if g.parasites[i].attached {
+				g.detachParasite(&g.parasites[i], true)
+			}
+		}
 	}
 
 	depth := g.scrollY / 10
 	o2Rate := 0.025 + (depth/1000.0)*0.045
+	if n := g.attachedParasiteCount(); n > 0 {
+		o2Rate *= 1.0 + 0.65*float64(n)
+	}
 	g.O2 -= o2Rate
 	if g.O2 <= 0 {
 		g.HP = 0
@@ -263,6 +275,7 @@ func (g *Game) updatePlaying() {
 	g.updateSpeedLines()
 	g.updateSubmarine()
 	g.updateMonsters()
+	g.updateParasites()
 	g.updateItems()
 	g.updateSchools()
 	g.updateFogs()
@@ -286,16 +299,27 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	// Кислород
+	// Паразиты: со 150 м, чаще глубже
+	if depth > 150 && len(g.parasites) < 4 {
+		pRate := 0.0022
+		if depth > 500 {
+			pRate = 0.0032
+		}
+		if rand.Float64() < pRate {
+			g.SpawnParasite()
+		}
+	}
+
+	// Кислород: чуть чаще спавним
 	g.itemTimer--
 	if g.itemTimer <= 0 {
-		if len(g.items) < 4 {
+		if len(g.items) < 5 {
 			g.SpawnItem()
 		}
 		if g.O2 < 40 {
-			g.itemTimer = 110 + rand.Intn(60)
+			g.itemTimer = 85 + rand.Intn(45)
 		} else {
-			g.itemTimer = 300 + rand.Intn(180)
+			g.itemTimer = 230 + rand.Intn(140)
 		}
 	}
 
@@ -457,7 +481,6 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 		screen.Fill(color.RGBA{25, 4, 2, 255})
 	}
 
-	// Фоновый декор биомов
 	switch g.biome {
 	case BiomeBoneField:
 		g.drawBones(screen)
@@ -486,6 +509,7 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 	g.drawFallingRocks(screen)
 
 	g.drawSubmarine(screen)
+	g.drawParasites(screen)
 	g.drawFogs(screen)
 	g.drawLight(screen)
 	g.drawSonarOverlays(screen)
@@ -571,6 +595,13 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 	for _, r := range g.fallingRocks {
 		if r.sonarHitTimer > 0 {
 			vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 220}, true)
+		}
+	}
+
+	// Паразиты видны на сонаре, если попали под волну (для простоты всегда контур при активном сонаре)
+	if g.sonarTimer > 0 || g.subSonarTimer > 0 {
+		for _, p := range g.parasites {
+			vector.StrokeCircle(screen, float32(p.x), float32(p.y), p.radius+3, 2, color.RGBA{255, 150, 50, 220}, true)
 		}
 	}
 }

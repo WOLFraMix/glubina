@@ -5,7 +5,10 @@ import (
 )
 
 func (g *Game) updateSubmarine() {
-	const accel = 0.15
+	accel := 0.15
+	if g.attachedParasiteCount() > 0 {
+		accel *= 0.55
+	}
 	const friction = 0.95
 
 	if ebiten.IsKeyPressed(ebiten.KeyW) {
@@ -51,12 +54,8 @@ func (g *Game) drawSubmarine(screen *ebiten.Image) {
 	}
 
 	op := &ebiten.DrawImageOptions{}
-
-	// ИСПРАВЛЕНО: сначала переносим центр текстуры (70, 76) в (0,0),
-	// затем поворачиваем вокруг центра, затем перемещаем в позицию батискафа.
 	op.GeoM.Translate(-70, -76)
 
-	// Очень лёгкий крен при боковом движении (строго вокруг центра, не ломает хитбокс)
 	tilt := g.subVX * 0.05
 	if tilt > 0.10 {
 		tilt = 0.10
@@ -64,7 +63,6 @@ func (g *Game) drawSubmarine(screen *ebiten.Image) {
 		tilt = -0.10
 	}
 	op.GeoM.Rotate(tilt)
-
 	op.GeoM.Translate(g.subX, g.subY)
 	screen.DrawImage(texSubmarine, op)
 }
