@@ -28,7 +28,9 @@ func (g *Game) SpawnMonster() {
 		greenChance = 0.85
 	}
 
-	randomSize := 5 + float32(math.Pow(rand.Float64(), 2))*35
+	// Минимальный радиус 14 — убраны крошечные невидимые рыбы
+	randomSize := 14 + float32(math.Pow(rand.Float64(), 2))*32
+
 	m := Monster{
 		x:        rand.Float64() * float64(ScreenWidth),
 		y:        float64(ScreenHeight + 50),
@@ -36,7 +38,7 @@ func (g *Game) SpawnMonster() {
 		vy:       -0.3 - rand.Float64()*0.7,
 		radius:   randomSize,
 		isLure:   rand.Float64() < greenChance,
-		shape:    rand.Intn(2),
+		shape:    rand.Intn(4), // 0 круг, 1 угорь, 2 скат, 3 кальмар
 		scared:   false,
 		isAngler: false,
 	}
@@ -63,7 +65,6 @@ func (g *Game) updateMonsters() {
 				m.x += m.vx
 				m.y += m.vy
 			} else {
-				// Уплывает вверх и с учётом нашего спуска
 				m.vy = -3.0
 				m.y += m.vy - g.descentSpeed*0.5
 				m.x += m.vx * 0.5
@@ -75,7 +76,6 @@ func (g *Game) updateMonsters() {
 				m.vy = -1.8
 			}
 
-			// ИСПРАВЛЕНО: рыбы поднимаются быстрее при быстром спуске
 			m.y += m.vy*speedMult - g.descentSpeed*1.0
 			m.x += m.vx * speedMult
 
@@ -94,15 +94,28 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
-		// Коллизия: для угря учитываем вытянутую форму
+		// Коллизия по форме
 		collided := false
-		if m.shape == 1 && !m.isAngler {
+		switch m.shape {
+		case 1: // угорь
 			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*0.55 + 32)
 			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*1.9 + 32)
 			if dx*dx+dy*dy < 1.0 {
 				collided = true
 			}
-		} else {
+		case 2: // скат
+			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*1.5 + 32)
+			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*0.7 + 32)
+			if dx*dx+dy*dy < 1.0 {
+				collided = true
+			}
+		case 3: // кальмар
+			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*0.6 + 32)
+			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*1.5 + 32)
+			if dx*dx+dy*dy < 1.0 {
+				collided = true
+			}
+		default: // круг
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 			if dist < float64(35+m.radius) {
 				collided = true
@@ -155,17 +168,30 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 		}
 
 		var tex *ebiten.Image
-		if m.shape == 0 {
+		switch m.shape {
+		case 0:
 			if m.isLure {
 				tex = texFishLureCircle
 			} else {
 				tex = texFishDarkCircle
 			}
-		} else {
+		case 1:
 			if m.isLure {
 				tex = texFishLureEel
 			} else {
 				tex = texFishDarkEel
+			}
+		case 2:
+			if m.isLure {
+				tex = texFishLureRay
+			} else {
+				tex = texFishDarkRay
+			}
+		case 3:
+			if m.isLure {
+				tex = texFishLureSquid
+			} else {
+				tex = texFishDarkSquid
 			}
 		}
 		if tex == nil {
@@ -173,14 +199,23 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 		}
 
 		op := &ebiten.DrawImageOptions{}
-		if m.shape == 0 {
+		switch m.shape {
+		case 0:
 			scale := float64(r) / 36.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-64*scale, y-64*scale)
-		} else {
+		case 1:
 			scale := float64(r) * 4.0 / 180.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-40*scale, y-120*scale)
+		case 2:
+			scale := float64(r) / 45.0
+			op.GeoM.Scale(scale, scale)
+			op.GeoM.Translate(x-80*scale, y-52*scale)
+		case 3:
+			scale := float64(r) / 26.0
+			op.GeoM.Scale(scale, scale)
+			op.GeoM.Translate(x-40*scale, y-78*scale)
 		}
 
 		if m.scared {

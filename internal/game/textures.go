@@ -14,6 +14,10 @@ var (
 	texFishDarkCircle *ebiten.Image
 	texFishLureEel    *ebiten.Image
 	texFishDarkEel    *ebiten.Image
+	texFishLureRay    *ebiten.Image
+	texFishDarkRay    *ebiten.Image
+	texFishLureSquid  *ebiten.Image
+	texFishDarkSquid  *ebiten.Image
 	texAngler         *ebiten.Image
 	texSubmarine      *ebiten.Image
 	texRock           *ebiten.Image
@@ -24,6 +28,10 @@ func InitTextures() {
 	texFishDarkCircle = createCircleFishTexture(false)
 	texFishLureEel = createEelTexture(true)
 	texFishDarkEel = createEelTexture(false)
+	texFishLureRay = createRayTexture(true)
+	texFishDarkRay = createRayTexture(false)
+	texFishLureSquid = createSquidTexture(true)
+	texFishDarkSquid = createSquidTexture(false)
 	texAngler = createAnglerTexture()
 	texSubmarine = createSubmarineTexture()
 	texRock = createRockTexture()
@@ -171,6 +179,155 @@ func createEelTexture(isLure bool) *ebiten.Image {
 	return img
 }
 
+// Скат: 160x120, центр (80,52), размах крыльев ~140
+func createRayTexture(isLure bool) *ebiten.Image {
+	img := ebiten.NewImage(160, 120)
+
+	var bodyClr, bellyClr, edgeClr, accentClr color.NRGBA
+	if isLure {
+		bodyClr = color.NRGBA{16, 70, 56, 235}
+		bellyClr = color.NRGBA{30, 118, 92, 190}
+		edgeClr = color.NRGBA{32, 112, 90, 165}
+		accentClr = color.NRGBA{125, 255, 185, 255}
+	} else {
+		bodyClr = color.NRGBA{82, 18, 24, 235}
+		bellyClr = color.NRGBA{52, 10, 14, 185}
+		edgeClr = color.NRGBA{58, 12, 16, 180}
+		accentClr = color.NRGBA{235, 65, 65, 255}
+	}
+
+	// Хвост
+	vector.StrokeLine(img, 80, 88, 80, 116, 4, bodyClr, true)
+
+	// Крылья-ромб
+	fillPolygon(img, [][2]float32{
+		{80, 10}, {150, 52}, {120, 80}, {80, 88}, {40, 80}, {10, 52},
+	}, bodyClr)
+
+	// Светлая центральная часть
+	fillPolygon(img, [][2]float32{
+		{80, 22}, {122, 52}, {102, 70}, {80, 78}, {58, 70}, {38, 52},
+	}, bellyClr)
+
+	// Кончики крыльев
+	fillPolygon(img, [][2]float32{{80, 10}, {150, 52}, {130, 52}, {80, 22}}, edgeClr)
+	fillPolygon(img, [][2]float32{{80, 10}, {10, 52}, {30, 52}, {80, 22}}, edgeClr)
+
+	if isLure {
+		vector.FillCircle(img, 68, 36, 5.5, color.NRGBA{5, 15, 15, 255}, true)
+		vector.FillCircle(img, 92, 36, 5.5, color.NRGBA{5, 15, 15, 255}, true)
+		vector.FillCircle(img, 66, 34.5, 2, color.NRGBA{170, 255, 215, 255}, true)
+		vector.FillCircle(img, 90, 34.5, 2, color.NRGBA{170, 255, 215, 255}, true)
+
+		spots := [][3]float32{{60, 55, 3}, {80, 62, 3.5}, {100, 55, 3}, {80, 45, 2.5}}
+		for _, sp := range spots {
+			vector.FillCircle(img, sp[0], sp[1], sp[2]+3, color.NRGBA{70, 230, 155, 70}, true)
+			vector.FillCircle(img, sp[0], sp[1], sp[2], accentClr, true)
+		}
+
+		vector.StrokeLine(img, 80, 12, 90, 2, 2.2, color.NRGBA{95, 160, 140, 220}, true)
+		vector.FillCircle(img, 91, 1, 8, color.NRGBA{80, 255, 170, 65}, true)
+		vector.FillCircle(img, 91, 1, 4.5, accentClr, true)
+	} else {
+		// Шипы по краям крыльев
+		for i := 0; i < 6; i++ {
+			t := float32(i) / 5
+			x1 := float32(80 + 70*t)
+			y1 := float32(10 + 42*t)
+			vector.StrokeLine(img, x1, y1, x1+5, y1-6, 2, color.NRGBA{105, 24, 30, 220}, true)
+
+			x2 := float32(80 - 70*t)
+			y2 := float32(10 + 42*t)
+			vector.StrokeLine(img, x2, y2, x2-5, y2-6, 2, color.NRGBA{105, 24, 30, 220}, true)
+		}
+		vector.FillCircle(img, 68, 36, 6, accentClr, true)
+		vector.FillCircle(img, 92, 36, 6, accentClr, true)
+		vector.FillCircle(img, 67, 36, 2.5, color.NRGBA{20, 0, 0, 255}, true)
+		vector.FillCircle(img, 91, 36, 2.5, color.NRGBA{20, 0, 0, 255}, true)
+	}
+
+	return img
+}
+
+// Кальмар: 80x160, центр (40,78), мантия сверху, щупальца снизу
+func createSquidTexture(isLure bool) *ebiten.Image {
+	img := ebiten.NewImage(80, 160)
+
+	var bodyClr, darkClr, accentClr color.NRGBA
+	if isLure {
+		bodyClr = color.NRGBA{16, 70, 56, 240}
+		darkClr = color.NRGBA{8, 36, 28, 220}
+		accentClr = color.NRGBA{125, 255, 185, 255}
+	} else {
+		bodyClr = color.NRGBA{78, 16, 22, 240}
+		darkClr = color.NRGBA{42, 8, 12, 230}
+		accentClr = color.NRGBA{230, 55, 55, 255}
+	}
+
+	// Мантия
+	fillPolygon(img, [][2]float32{
+		{40, 6}, {58, 42}, {56, 78}, {44, 96}, {36, 96}, {24, 78}, {22, 42},
+	}, bodyClr)
+
+	// Тёмная центральная полоса
+	fillPolygon(img, [][2]float32{
+		{40, 14}, {50, 44}, {48, 74}, {40, 88}, {32, 74}, {30, 44},
+	}, darkClr)
+
+	// Плавники-ушки
+	fillPolygon(img, [][2]float32{{22, 42}, {6, 34}, {20, 56}}, bodyClr)
+	fillPolygon(img, [][2]float32{{58, 42}, {74, 34}, {60, 56}}, bodyClr)
+
+	if isLure {
+		vector.FillCircle(img, 32, 82, 5, color.NRGBA{5, 15, 15, 255}, true)
+		vector.FillCircle(img, 48, 82, 5, color.NRGBA{5, 15, 15, 255}, true)
+		vector.FillCircle(img, 31, 81, 1.8, color.NRGBA{170, 255, 215, 255}, true)
+		vector.FillCircle(img, 47, 81, 1.8, color.NRGBA{170, 255, 215, 255}, true)
+
+		spots := [][3]float32{{40, 30, 2.5}, {34, 50, 2.2}, {46, 50, 2.2}, {40, 68, 2.5}}
+		for _, sp := range spots {
+			vector.FillCircle(img, sp[0], sp[1], sp[2]+2.5, color.NRGBA{70, 230, 155, 70}, true)
+			vector.FillCircle(img, sp[0], sp[1], sp[2], accentClr, true)
+		}
+
+		vector.StrokeLine(img, 40, 8, 48, -2, 2, color.NRGBA{95, 160, 140, 220}, true)
+		vector.FillCircle(img, 49, -3, 6, color.NRGBA{80, 255, 170, 65}, true)
+		vector.FillCircle(img, 49, -3, 3.5, accentClr, true)
+	} else {
+		vector.FillCircle(img, 32, 82, 5.5, accentClr, true)
+		vector.FillCircle(img, 48, 82, 5.5, accentClr, true)
+		vector.FillCircle(img, 31, 82, 2.2, color.NRGBA{20, 0, 0, 255}, true)
+		vector.FillCircle(img, 47, 82, 2.2, color.NRGBA{20, 0, 0, 255}, true)
+
+		for i := 0; i < 3; i++ {
+			y := float32(34 + i*14)
+			vector.StrokeLine(img, 24, y, 14, y-4, 2.5, color.NRGBA{105, 24, 30, 220}, true)
+			vector.StrokeLine(img, 56, y, 66, y-4, 2.5, color.NRGBA{105, 24, 30, 220}, true)
+		}
+	}
+
+	// Щупальца
+	tentacleClr := color.NRGBA{16, 70, 56, 220}
+	if !isLure {
+		tentacleClr = color.NRGBA{70, 14, 20, 220}
+	}
+	for i := -2; i <= 2; i++ {
+		ai := i
+		if ai < 0 {
+			ai = -ai
+		}
+		xBase := float32(40 + i*5)
+		xTip := xBase + float32(i)*3
+		yTip := float32(150 - ai*8)
+		vector.StrokeLine(img, xBase, 96, xTip, yTip, 3.2, tentacleClr, true)
+		if isLure {
+			vector.FillCircle(img, xTip, yTip, 2.5, accentClr, true)
+		}
+	}
+
+	return img
+}
+
 func createAnglerTexture() *ebiten.Image {
 	img := ebiten.NewImage(200, 200)
 
@@ -242,36 +399,28 @@ func createAnglerTexture() *ebiten.Image {
 	return img
 }
 
-// НОВЫЙ БАТИСКАФ: классическая батисфера с иллюминаторами, рубкой, полозьями и прожекторами.
-// Размер 140x160, центр корпуса (70, 76), радиус корпуса 35.
 func createSubmarineTexture() *ebiten.Image {
 	img := ebiten.NewImage(140, 160)
 
-	// --- Балластная рама и посадочные полозья снизу ---
 	vector.FillRect(img, 32, 114, 76, 8, color.NRGBA{26, 32, 44, 255}, true)
 	vector.FillRect(img, 38, 128, 64, 7, color.NRGBA{22, 28, 38, 255}, true)
 
-	// Полозья слева и справа
 	vector.FillRect(img, 34, 98, 8, 48, color.NRGBA{34, 42, 58, 255}, true)
 	vector.FillRect(img, 98, 98, 8, 48, color.NRGBA{34, 42, 58, 255}, true)
 
-	// Медные накладки
 	vector.FillRect(img, 35, 104, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
 	vector.FillRect(img, 99, 104, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
 	vector.FillRect(img, 35, 128, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
 	vector.FillRect(img, 99, 128, 6, 14, color.NRGBA{150, 112, 62, 220}, true)
 
-	// Распорки к корпусу
 	vector.StrokeLine(img, 48, 102, 38, 116, 5, color.NRGBA{40, 50, 68, 255}, true)
 	vector.StrokeLine(img, 92, 102, 102, 116, 5, color.NRGBA{40, 50, 68, 255}, true)
 
-	// Центральный балластный блок
 	vector.FillRect(img, 58, 118, 24, 16, color.NRGBA{30, 38, 52, 255}, true)
 	vector.FillRect(img, 62, 122, 16, 8, color.NRGBA{120, 90, 50, 255}, true)
 	vector.FillCircle(img, 70, 138, 7, color.NRGBA{80, 190, 240, 70}, true)
 	vector.FillCircle(img, 70, 138, 3.5, color.NRGBA{170, 235, 255, 220}, true)
 
-	// --- Компактные боковые маневровые движители ---
 	vector.FillRect(img, 18, 78, 14, 18, color.NRGBA{32, 40, 54, 255}, true)
 	vector.FillCircle(img, 25, 87, 6, color.NRGBA{20, 26, 36, 255}, true)
 	vector.FillCircle(img, 25, 87, 3, color.NRGBA{100, 190, 235, 180}, true)
@@ -280,17 +429,14 @@ func createSubmarineTexture() *ebiten.Image {
 	vector.FillCircle(img, 115, 87, 6, color.NRGBA{20, 26, 36, 255}, true)
 	vector.FillCircle(img, 115, 87, 3, color.NRGBA{100, 190, 235, 180}, true)
 
-	// --- Верхняя рубка / люк и подъёмная серьга ---
 	vector.FillRect(img, 58, 34, 24, 14, color.NRGBA{44, 56, 76, 255}, true)
 	vector.FillCircle(img, 70, 34, 12, color.NRGBA{52, 66, 88, 255}, true)
 	vector.FillCircle(img, 70, 30, 7, color.NRGBA{30, 38, 52, 255}, true)
 	vector.FillCircle(img, 70, 30, 5, color.NRGBA{70, 90, 118, 255}, true)
 
-	// Подъёмная серьга
 	vector.StrokeCircle(img, 70, 18, 5, 3, color.NRGBA{150, 120, 70, 255}, true)
 	vector.StrokeLine(img, 70, 23, 70, 28, 3, color.NRGBA{150, 120, 70, 255}, true)
 
-	// --- Сферический корпус батисферы ---
 	vector.FillCircle(img, 72, 79, 36, color.NRGBA{14, 18, 28, 230}, true)
 	vector.FillCircle(img, 70, 76, 35, color.NRGBA{38, 50, 70, 255}, true)
 	vector.FillCircle(img, 67, 72, 31, color.NRGBA{62, 80, 108, 255}, true)
@@ -300,12 +446,10 @@ func createSubmarineTexture() *ebiten.Image {
 		{40, 82}, {100, 82}, {92, 104}, {48, 104},
 	}, color.NRGBA{22, 28, 42, 120})
 
-	// Швы корпуса
 	vector.StrokeCircle(img, 70, 76, 29, 1.5, color.NRGBA{24, 32, 46, 180}, true)
 	vector.StrokeLine(img, 42, 66, 98, 66, 1.4, color.NRGBA{24, 32, 46, 160}, true)
 	vector.StrokeLine(img, 42, 86, 98, 86, 1.4, color.NRGBA{24, 32, 46, 160}, true)
 
-	// Заклёпки
 	for i := 0; i < 12; i++ {
 		ang := float64(i) * math.Pi * 2 / 12
 		rx := float32(70 + math.Cos(ang)*31)
@@ -313,7 +457,6 @@ func createSubmarineTexture() *ebiten.Image {
 		vector.FillCircle(img, rx, ry, 1.8, color.NRGBA{125, 150, 185, 220}, true)
 	}
 
-	// --- Главный иллюминатор ---
 	vector.FillCircle(img, 70, 76, 20, color.NRGBA{22, 28, 40, 255}, true)
 	vector.StrokeCircle(img, 70, 76, 20, 3, color.NRGBA{150, 115, 65, 255}, true)
 
@@ -329,7 +472,6 @@ func createSubmarineTexture() *ebiten.Image {
 	vector.FillCircle(img, 70, 76, 8, color.NRGBA{200, 245, 255, 255}, true)
 	vector.FillCircle(img, 65, 71, 3.8, color.NRGBA{255, 255, 255, 220}, true)
 
-	// --- Боковые малые иллюминаторы ---
 	vector.FillCircle(img, 40, 76, 7.5, color.NRGBA{22, 28, 40, 255}, true)
 	vector.FillCircle(img, 40, 76, 5, color.NRGBA{95, 185, 235, 255}, true)
 	vector.FillCircle(img, 38.5, 74.5, 1.8, color.NRGBA{230, 250, 255, 220}, true)
@@ -338,7 +480,6 @@ func createSubmarineTexture() *ebiten.Image {
 	vector.FillCircle(img, 100, 76, 5, color.NRGBA{95, 185, 235, 255}, true)
 	vector.FillCircle(img, 98.5, 74.5, 1.8, color.NRGBA{230, 250, 255, 220}, true)
 
-	// --- Верхние прожекторы ---
 	vector.FillRect(img, 44, 44, 10, 8, color.NRGBA{36, 44, 60, 255}, true)
 	vector.FillCircle(img, 49, 48, 4.5, color.NRGBA{255, 230, 150, 235}, true)
 

@@ -25,7 +25,6 @@ type Parasite struct {
 func createParasiteTexture() *ebiten.Image {
 	img := ebiten.NewImage(96, 96)
 
-	// Фиолетовые шипы по кругу
 	for i := 0; i < 10; i++ {
 		ang := float64(i) * 2 * math.Pi / 10
 		x1 := float32(48 + math.Cos(ang)*22)
@@ -42,11 +41,9 @@ func createParasiteTexture() *ebiten.Image {
 		}, color.NRGBA{105, 35, 120, 240})
 	}
 
-	// Тело — токсично-оранжевое
 	vector.FillCircle(img, 48, 48, 24, color.NRGBA{235, 115, 25, 255}, true)
 	vector.FillCircle(img, 48, 54, 16, color.NRGBA{255, 170, 70, 230}, true)
 
-	// Тёмно-фиолетовые сегменты поперёк тела
 	for i := -2; i <= 2; i++ {
 		ai := i
 		if ai < 0 {
@@ -57,15 +54,12 @@ func createParasiteTexture() *ebiten.Image {
 		vector.StrokeLine(img, 48-hw, y, 48+hw, y, 2.5, color.NRGBA{70, 20, 85, 220}, true)
 	}
 
-	// Жёлтый глаз с щелевидным зрачком
 	vector.FillCircle(img, 37, 42, 5.5, color.NRGBA{255, 250, 130, 255}, true)
 	vector.FillCircle(img, 36, 42, 2.5, color.NRGBA{25, 0, 25, 255}, true)
 
-	// Челюсти-жвала слева
 	fillPolygon(img, [][2]float32{{22, 44}, {12, 40}, {20, 50}}, color.NRGBA{230, 230, 220, 240})
 	fillPolygon(img, [][2]float32{{22, 52}, {12, 58}, {20, 56}}, color.NRGBA{230, 230, 220, 240})
 
-	// Маленькие щупальца снизу/справа
 	for i := 0; i < 3; i++ {
 		ang := math.Pi/2 + float64(i-1)*0.4
 		x1 := float32(48 + math.Cos(ang)*20)
@@ -89,10 +83,11 @@ func (g *Game) SpawnParasite() {
 		}
 		y = rand.Float64() * float64(ScreenHeight)
 	}
+	// Уменьшенный радиус: 6–9
 	g.parasites = append(g.parasites, Parasite{
 		x:       x,
 		y:       y,
-		radius:  float32(10 + rand.Float64()*5),
+		radius:  float32(6 + rand.Float64()*3),
 		wriggle: rand.Float64() * math.Pi * 2,
 	})
 }
@@ -129,20 +124,17 @@ func (g *Game) updateParasites() {
 			p.x = g.subX + p.offsetX
 			p.y = g.subY + p.offsetY
 
-			// Стряхивание резким рывком (WASD)
 			spd := math.Hypot(g.subVX, g.subVY)
 			if spd > 1.25 && p.detachTimer == 0 {
 				g.detachParasite(p, true)
 				continue
 			}
 		} else if p.detachTimer > 0 {
-			// Отлетает после стряхивания
 			p.x += p.vx
 			p.y += p.vy - g.descentSpeed*0.4
 			p.vx *= 0.98
 			p.vy *= 0.98
 		} else {
-			// Преследует батискаф
 			dx := g.subX - p.x
 			dy := g.subY - p.y
 			dist := math.Hypot(dx, dy)
@@ -159,21 +151,18 @@ func (g *Game) updateParasites() {
 			p.x += p.vx
 			p.y += p.vy - g.descentSpeed*0.9
 
-			// Прилипание
 			if dist < float64(40+p.radius) {
 				p.attached = true
 				ang := rand.Float64() * 2 * math.Pi
 				offR := 48 + rand.Float64()*10
 				p.offsetX = math.Cos(ang) * offR
 				p.offsetY = math.Sin(ang) * offR
-				p.detachTimer = 45 // защита от мгновенного отрыва
-				// Небольшая встряска
+				p.detachTimer = 45
 				g.subVX += (rand.Float64() - 0.5) * 0.6
 				g.subVY += (rand.Float64() - 0.5) * 0.6
 			}
 		}
 
-		// Удаление улетевших/уплывших
 		if p.y < -150 || p.y > float64(ScreenHeight)+200 || p.x < -150 || p.x > float64(ScreenWidth)+150 {
 			if !p.attached {
 				g.parasites = append(g.parasites[:i], g.parasites[i+1:]...)
@@ -197,7 +186,6 @@ func (g *Game) drawParasites(screen *ebiten.Image) {
 		op.GeoM.Rotate(ang)
 		op.GeoM.Translate(p.x, p.y)
 		if p.attached {
-			// Лёгкое красноватое свечение прилипшего паразита
 			op.ColorScale.Scale(1.15, 0.85, 0.85, 1.0)
 		}
 		screen.DrawImage(texParasite, op)

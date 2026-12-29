@@ -219,7 +219,7 @@ func (g *Game) updatePlaying() {
 			m := &g.monsters[i]
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
 			hitRange := 40.0
-			if m.shape == 1 && !m.isAngler {
+			if m.shape != 0 && !m.isAngler {
 				hitRange = 70.0
 			}
 			if math.Abs(dist-g.sonarRadius) < hitRange {
@@ -234,6 +234,22 @@ func (g *Game) updatePlaying() {
 				r.sonarHitTimer = 120
 			}
 		}
+
+		// Сонар отталкивает паразитов (даже неприлипших)
+		for i := range g.parasites {
+			p := &g.parasites[i]
+			dist := math.Hypot(p.x-g.subX, p.y-g.subY)
+			if math.Abs(dist-g.sonarRadius) < 60 {
+				if p.attached {
+					g.detachParasite(p, true)
+				} else if p.detachTimer <= 0 {
+					ang := math.Atan2(p.y-g.subY, p.x-g.subX)
+					p.vx = math.Cos(ang) * 3.2
+					p.vy = math.Sin(ang)*3.2 - 0.8
+					p.detachTimer = 70
+				}
+			}
+		}
 	}
 
 	if ebiten.IsKeyPressed(ebiten.KeyE) && g.sonarCooldown == 0 {
@@ -242,7 +258,6 @@ func (g *Game) updatePlaying() {
 		g.sonarCooldown = 240
 		g.subSonarTimer = 120
 
-		// Сонар стряхивает всех прилипших паразитов
 		for i := range g.parasites {
 			if g.parasites[i].attached {
 				g.detachParasite(&g.parasites[i], true)
@@ -299,7 +314,6 @@ func (g *Game) updatePlaying() {
 		g.SpawnSchool()
 	}
 
-	// Паразиты: со 150 м, чаще глубже
 	if depth > 150 && len(g.parasites) < 4 {
 		pRate := 0.0022
 		if depth > 500 {
@@ -310,7 +324,6 @@ func (g *Game) updatePlaying() {
 		}
 	}
 
-	// Кислород: чуть чаще спавним
 	g.itemTimer--
 	if g.itemTimer <= 0 {
 		if len(g.items) < 5 {
@@ -323,7 +336,6 @@ func (g *Game) updatePlaying() {
 		}
 	}
 
-	// Дымка
 	if depth > 120 {
 		g.fogTimer--
 		if g.fogTimer <= 0 {
@@ -582,12 +594,32 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 				lureY := y - 74*scale
 				vector.StrokeLine(screen, x, y-r*0.72, lureX, lureY, 2, sonarColor, true)
 				vector.StrokeCircle(screen, lureX, lureY, 8*scale+2, 2, sonarColor, true)
-			} else if m.shape == 0 {
-				vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
 			} else {
-				vector.StrokeRect(screen, x-r*0.45, y-r*1.95, r*0.9, r*3.9, 2, sonarColor, true)
-				vector.StrokeCircle(screen, x, y-r*1.55, r*0.45, 2, sonarColor, true)
-				vector.StrokeCircle(screen, x, y+r*1.6, r*0.3, 2, sonarColor, true)
+				switch m.shape {
+				case 0:
+					vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
+				case 1:
+					vector.StrokeRect(screen, x-r*0.45, y-r*1.95, r*0.9, r*3.9, 2, sonarColor, true)
+					vector.StrokeCircle(screen, x, y-r*1.55, r*0.45, 2, sonarColor, true)
+					vector.StrokeCircle(screen, x, y+r*1.6, r*0.3, 2, sonarColor, true)
+				case 2: // скат
+					rx := r * 1.5
+					ry := r * 0.7
+					vector.StrokeLine(screen, x, y-ry, x+rx, y, 2, sonarColor, true)
+					vector.StrokeLine(screen, x+rx, y, x, y+ry, 2, sonarColor, true)
+					vector.StrokeLine(screen, x, y+ry, x-rx, y, 2, sonarColor, true)
+					vector.StrokeLine(screen, x-rx, y, x, y-ry, 2, sonarColor, true)
+					vector.StrokeLine(screen, x, y+ry, x, y+r*1.4, 2, sonarColor, true)
+				case 3: // кальмар
+					vector.StrokeLine(screen, x, y-r*1.6, x+r*0.6, y-r*0.2, 2, sonarColor, true)
+					vector.StrokeLine(screen, x+r*0.6, y-r*0.2, x+r*0.4, y+r*0.6, 2, sonarColor, true)
+					vector.StrokeLine(screen, x+r*0.4, y+r*0.6, x-r*0.4, y+r*0.6, 2, sonarColor, true)
+					vector.StrokeLine(screen, x-r*0.4, y+r*0.6, x-r*0.6, y-r*0.2, 2, sonarColor, true)
+					vector.StrokeLine(screen, x-r*0.6, y-r*0.2, x, y-r*1.6, 2, sonarColor, true)
+					for t := -1; t <= 1; t++ {
+						vector.StrokeLine(screen, x+float32(t)*r*0.25, y+r*0.6, x+float32(t)*r*0.35, y+r*1.5, 2, sonarColor, true)
+					}
+				}
 			}
 		}
 	}
@@ -598,7 +630,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 		}
 	}
 
-	// Паразиты видны на сонаре, если попали под волну (для простоты всегда контур при активном сонаре)
 	if g.sonarTimer > 0 || g.subSonarTimer > 0 {
 		for _, p := range g.parasites {
 			vector.StrokeCircle(screen, float32(p.x), float32(p.y), p.radius+3, 2, color.RGBA{255, 150, 50, 220}, true)
