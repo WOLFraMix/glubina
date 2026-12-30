@@ -1,6 +1,7 @@
 package game
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"math/rand"
@@ -74,6 +75,10 @@ type Game struct {
 	ruins       []RuinPillar
 	lavaCracks  []LavaCrack
 
+	scores     []ScoreEntry
+	lastResult ScoreEntry
+	newRecord  bool
+
 	shakeTimer  int
 	shakeAmp    float64
 	frameBuffer *ebiten.Image
@@ -95,6 +100,7 @@ func NewGame() *Game {
 		frameBuffer: ebiten.NewImage(ScreenWidth, ScreenHeight),
 	}
 	InitAudio()
+	g.loadScores()
 	g.Reset()
 	return g
 }
@@ -135,6 +141,7 @@ func (g *Game) Reset() {
 	g.crystals = nil
 	g.ruins = nil
 	g.lavaCracks = nil
+	g.newRecord = false
 
 	g.particles = nil
 	for i := 0; i < 45; i++ {
@@ -235,7 +242,6 @@ func (g *Game) updatePlaying() {
 			}
 		}
 
-		// Сонар отталкивает паразитов (даже неприлипших)
 		for i := range g.parasites {
 			p := &g.parasites[i]
 			dist := math.Hypot(p.x-g.subX, p.y-g.subY)
@@ -369,6 +375,7 @@ func (g *Game) updatePlaying() {
 	}
 
 	if g.HP <= 0 {
+		g.recordDiveResult()
 		g.state = StateGameOver
 	}
 }
@@ -416,14 +423,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 		if texSubmarine != nil {
 			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(ScreenWidth/2-70, ScreenHeight/2-150)
+			op.GeoM.Translate(ScreenWidth/2-70, 150)
 			screen.DrawImage(texSubmarine, op)
 		}
 
-		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, ScreenHeight/2-200)
-		ebitenutil.DebugPrintAt(screen, "WASD - Move\nSHIFT - Light\nE - Sonar", ScreenWidth/2-70, ScreenHeight/2+60)
+		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, 90)
+		ebitenutil.DebugPrintAt(screen, "WASD - Move\nSHIFT - Light\nE - Sonar", 40, 360)
 
-		ebitenutil.DebugPrintAt(screen, "DIFFICULTY (W/S):", ScreenWidth/2-70, ScreenHeight/2+140)
+		ebitenutil.DebugPrintAt(screen, "DIFFICULTY (W/S):", 40, 450)
 
 		modes := []string{"Easy Mode", "Medium Mode", "Hard Mode"}
 		for idx, name := range modes {
@@ -431,10 +438,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			if idx == g.difficulty {
 				prefix = "> "
 			}
-			ebitenutil.DebugPrintAt(screen, prefix+name, ScreenWidth/2-60, ScreenHeight/2+165+idx*22)
+			ebitenutil.DebugPrintAt(screen, prefix+name, 55, 475+idx*22)
 		}
 
-		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start", ScreenWidth/2-70, ScreenHeight/2+250)
+		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start", 40, 580)
+
+		// Таблица рекордов в меню
+		g.drawLeaderboard(screen, 300, 350, false)
 
 	case StatePlaying:
 		g.drawPlaying(screen)
@@ -442,8 +452,19 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	case StateGameOver:
 		screen.Fill(color.RGBA{20, 0, 0, 255})
 		g.drawParticles(screen)
-		ebitenutil.DebugPrintAt(screen, "GAME OVER", ScreenWidth/2-30, ScreenHeight/2-50)
-		ebitenutil.DebugPrintAt(screen, "Press SPACE to return to menu", ScreenWidth/2-80, ScreenHeight/2)
+
+		depth := g.lastResult.Depth
+		ebitenutil.DebugPrintAt(screen, "GAME OVER", ScreenWidth/2-35, 90)
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("DIVE RESULT: %d m", depth), ScreenWidth/2-85, 130)
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Mode: %s   Zone: %s", g.lastResult.Mode, g.lastResult.Zone), ScreenWidth/2-120, 150)
+
+		if g.newRecord {
+			ebitenutil.DebugPrintAt(screen, "*** NEW RECORD! ***", ScreenWidth/2-85, 180)
+		}
+
+		g.drawLeaderboard(screen, ScreenWidth/2-100, 230, true)
+
+		ebitenutil.DebugPrintAt(screen, "Press SPACE to return to menu", ScreenWidth/2-110, 450)
 	}
 }
 
@@ -599,25 +620,26 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 				case 0:
 					vector.StrokeCircle(screen, x, y, r, 2, sonarColor, true)
 				case 1:
-					vector.StrokeRect(screen, x-r*0.45, y-r*1.95, r*0.9, r*3.9, 2, sonarColor, true)
-					vector.StrokeCircle(screen, x, y-r*1.55, r*0.45, 2, sonarColor, true)
-					vector.StrokeCircle(screen, x, y+r*1.6, r*0.3, 2, sonarColor, true)
-				case 2: // скат
-					rx := r * 1.5
-					ry := r * 0.7
+					vector.StrokeRect(screen, x-r*0.35, y-r*1.8, r*0.7, r*3.6, 2, sonarColor, true)
+					vector.StrokeCircle(screen, x, y-r*1.4, r*0.35, 2, sonarColor, true)
+					vector.StrokeCircle(screen, x, y+r*1.5, r*0.25, 2, sonarColor, true)
+				case 2:
+					rx := r * 1.4
+					ry := r * 0.85
 					vector.StrokeLine(screen, x, y-ry, x+rx, y, 2, sonarColor, true)
 					vector.StrokeLine(screen, x+rx, y, x, y+ry, 2, sonarColor, true)
 					vector.StrokeLine(screen, x, y+ry, x-rx, y, 2, sonarColor, true)
 					vector.StrokeLine(screen, x-rx, y, x, y-ry, 2, sonarColor, true)
 					vector.StrokeLine(screen, x, y+ry, x, y+r*1.4, 2, sonarColor, true)
-				case 3: // кальмар
-					vector.StrokeLine(screen, x, y-r*1.6, x+r*0.6, y-r*0.2, 2, sonarColor, true)
-					vector.StrokeLine(screen, x+r*0.6, y-r*0.2, x+r*0.4, y+r*0.6, 2, sonarColor, true)
-					vector.StrokeLine(screen, x+r*0.4, y+r*0.6, x-r*0.4, y+r*0.6, 2, sonarColor, true)
-					vector.StrokeLine(screen, x-r*0.4, y+r*0.6, x-r*0.6, y-r*0.2, 2, sonarColor, true)
-					vector.StrokeLine(screen, x-r*0.6, y-r*0.2, x, y-r*1.6, 2, sonarColor, true)
+				case 3:
+					cy := y - r*0.3
+					vector.StrokeLine(screen, x, cy-r*1.1, x+r*0.65, cy-r*0.1, 2, sonarColor, true)
+					vector.StrokeLine(screen, x+r*0.65, cy-r*0.1, x+r*0.4, cy+r*0.6, 2, sonarColor, true)
+					vector.StrokeLine(screen, x+r*0.4, cy+r*0.6, x-r*0.4, cy+r*0.6, 2, sonarColor, true)
+					vector.StrokeLine(screen, x-r*0.4, cy+r*0.6, x-r*0.65, cy-r*0.1, 2, sonarColor, true)
+					vector.StrokeLine(screen, x-r*0.65, cy-r*0.1, x, cy-r*1.1, 2, sonarColor, true)
 					for t := -1; t <= 1; t++ {
-						vector.StrokeLine(screen, x+float32(t)*r*0.25, y+r*0.6, x+float32(t)*r*0.35, y+r*1.5, 2, sonarColor, true)
+						vector.StrokeLine(screen, x+float32(t)*r*0.25, cy+r*0.6, x+float32(t)*r*0.3, cy+r*1.4, 2, sonarColor, true)
 					}
 				}
 			}

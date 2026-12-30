@@ -28,8 +28,8 @@ func (g *Game) SpawnMonster() {
 		greenChance = 0.85
 	}
 
-	// Минимальный радиус 14 — убраны крошечные невидимые рыбы
-	randomSize := 14 + float32(math.Pow(rand.Float64(), 2))*32
+	// Максимальный радиус 32, минимальный 14 — без гигантских размытых рыб и без мелких точек
+	randomSize := 14 + float32(math.Pow(rand.Float64(), 2))*18
 
 	m := Monster{
 		x:        rand.Float64() * float64(ScreenWidth),
@@ -94,30 +94,31 @@ func (g *Game) updateMonsters() {
 			}
 		}
 
-		// Коллизия по форме
+		// Точная коллизия по форме
 		collided := false
+		r := float64(m.radius)
 		switch m.shape {
 		case 1: // угорь
-			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*0.55 + 32)
-			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*1.9 + 32)
+			dx := math.Abs(m.x-g.subX) / (r*0.35 + 28)
+			dy := math.Abs(m.y-g.subY) / (r*1.8 + 28)
 			if dx*dx+dy*dy < 1.0 {
 				collided = true
 			}
 		case 2: // скат
-			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*1.5 + 32)
-			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*0.7 + 32)
+			dx := math.Abs(m.x-g.subX) / (r*1.4 + 28)
+			dy := math.Abs(m.y-g.subY) / (r*0.85 + 28)
 			if dx*dx+dy*dy < 1.0 {
 				collided = true
 			}
-		case 3: // кальмар
-			dx := math.Abs(m.x-g.subX) / (float64(m.radius)*0.6 + 32)
-			dy := math.Abs(m.y-g.subY) / (float64(m.radius)*1.5 + 32)
+		case 3: // кальмар: центр хитбокса смещён к мантии (чуть выше центра спрайта)
+			dx := math.Abs(m.x-g.subX) / (r*0.65 + 28)
+			dy := math.Abs((m.y-r*0.3)-g.subY) / (r*1.15 + 28)
 			if dx*dx+dy*dy < 1.0 {
 				collided = true
 			}
 		default: // круг
 			dist := math.Hypot(m.x-g.subX, m.y-g.subY)
-			if dist < float64(35+m.radius) {
+			if dist < 32+r {
 				collided = true
 			}
 		}
@@ -205,15 +206,16 @@ func (g *Game) drawMonsters(screen *ebiten.Image) {
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-64*scale, y-64*scale)
 		case 1:
-			scale := float64(r) * 4.0 / 180.0
+			scale := float64(r) / 42.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-40*scale, y-120*scale)
 		case 2:
-			scale := float64(r) / 45.0
+			scale := float64(r) / 42.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-80*scale, y-52*scale)
 		case 3:
-			scale := float64(r) / 26.0
+			// Кальмар: аккуратный масштаб без размытия
+			scale := float64(r) / 38.0
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(x-40*scale, y-78*scale)
 		}
