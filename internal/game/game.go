@@ -69,6 +69,9 @@ type Game struct {
 	leviathan    *Leviathan
 	speedLines   []SpeedLine
 
+	boss      *Boss
+	bossShown [9]bool
+
 	bones       []BoneSkeleton
 	sulfurVents []SulfurVent
 	crystals    []CrystalCluster
@@ -90,6 +93,7 @@ func NewGame() *Game {
 	vignetteImage = CreateVignette()
 	CreateCracks()
 	InitTextures()
+	InitBossTextures()
 	texGodRay = CreateGodRayTexture()
 	texParasite = createParasiteTexture()
 
@@ -136,6 +140,10 @@ func (g *Game) Reset() {
 	g.fallingRocks = nil
 	g.leviathan = nil
 	g.speedLines = nil
+	g.boss = nil
+	for i := range g.bossShown {
+		g.bossShown[i] = false
+	}
 	g.bones = nil
 	g.sulfurVents = nil
 	g.crystals = nil
@@ -254,6 +262,13 @@ func (g *Game) updatePlaying() {
 					p.vy = math.Sin(ang)*3.2 - 0.8
 					p.detachTimer = 70
 				}
+			}
+		}
+
+		if g.boss != nil {
+			dist := math.Hypot(g.boss.x-g.subX, g.boss.y-g.subY)
+			if math.Abs(dist-g.sonarRadius) < 90 {
+				g.boss.sonarHitTimer = 120
 			}
 		}
 	}
@@ -429,7 +444,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 		ebitenutil.DebugPrintAt(screen, "=== THE DEPTH ===", ScreenWidth/2-60, 90)
 		ebitenutil.DebugPrintAt(screen, "WASD - Move\nSHIFT - Light\nE - Sonar", 40, 360)
-
 		ebitenutil.DebugPrintAt(screen, "DIFFICULTY (W/S):", 40, 450)
 
 		modes := []string{"Easy Mode", "Medium Mode", "Hard Mode"}
@@ -442,8 +456,6 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		}
 
 		ebitenutil.DebugPrintAt(screen, "Press SPACE to Start", 40, 580)
-
-		// Таблица рекордов в меню
 		g.drawLeaderboard(screen, 300, 350, false)
 
 	case StatePlaying:
@@ -452,18 +464,14 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	case StateGameOver:
 		screen.Fill(color.RGBA{20, 0, 0, 255})
 		g.drawParticles(screen)
-
 		depth := g.lastResult.Depth
 		ebitenutil.DebugPrintAt(screen, "GAME OVER", ScreenWidth/2-35, 90)
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("DIVE RESULT: %d m", depth), ScreenWidth/2-85, 130)
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Mode: %s   Zone: %s", g.lastResult.Mode, g.lastResult.Zone), ScreenWidth/2-120, 150)
-
 		if g.newRecord {
 			ebitenutil.DebugPrintAt(screen, "*** NEW RECORD! ***", ScreenWidth/2-85, 180)
 		}
-
 		g.drawLeaderboard(screen, ScreenWidth/2-100, 230, true)
-
 		ebitenutil.DebugPrintAt(screen, "Press SPACE to return to menu", ScreenWidth/2-110, 450)
 	}
 }
@@ -474,9 +482,7 @@ func (g *Game) drawPlaying(screen *ebiten.Image) {
 	if useBuffer {
 		target = g.frameBuffer
 	}
-
 	g.drawScene(target)
-
 	if useBuffer {
 		amp := g.shakeAmp * (float64(g.shakeTimer) / 18.0)
 		if amp < 0.3 {
@@ -528,7 +534,6 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 	}
 
 	g.drawSpeedLines(screen)
-
 	if g.biome == BiomeHadal {
 		g.drawLeviathan(screen)
 	}
@@ -540,6 +545,9 @@ func (g *Game) drawScene(screen *ebiten.Image) {
 	g.drawMonsters(screen)
 	g.drawMedusas(screen)
 	g.drawFallingRocks(screen)
+
+	// Босс рисуется после мелкой фауны, перед батискафом
+	g.drawBoss(screen)
 
 	g.drawSubmarine(screen)
 	g.drawParasites(screen)
@@ -555,7 +563,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 	if g.sonarTimer > 0 {
 		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), float32(g.sonarRadius), 2, color.RGBA{0, 255, 255, 100}, true)
 	}
-
 	if g.subSonarTimer > 0 {
 		vector.StrokeCircle(screen, float32(g.subX), float32(g.subY), 40, 2, color.RGBA{0, 255, 255, 255}, true)
 	}
@@ -575,7 +582,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 				}
 				vector.StrokeLine(screen, x1, yBase+pt1.dy, x2, yBase+pt2.dy, 2, sonarColor, true)
 			}
-
 			if w.hasVent {
 				var vx float32
 				if w.isLeft {
@@ -586,7 +592,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 				vy := yBase + w.ventPos[1]
 				vector.StrokeCircle(screen, vx, vy, 14, 2, color.RGBA{0, 255, 255, 220}, true)
 			}
-
 			if w.hasThermal {
 				var tx float32
 				if w.isLeft {
@@ -607,7 +612,6 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 			y := float32(m.y)
 			r := m.radius
 			sonarColor := color.RGBA{0, 255, 255, 255}
-
 			if m.isAngler {
 				vector.StrokeCircle(screen, x, y, r, 3, sonarColor, true)
 				scale := r / 52.0
@@ -651,12 +655,14 @@ func (g *Game) drawSonarOverlays(screen *ebiten.Image) {
 			vector.StrokeCircle(screen, float32(r.x), float32(r.y), r.radius, 2, color.RGBA{0, 255, 255, 220}, true)
 		}
 	}
-
 	if g.sonarTimer > 0 || g.subSonarTimer > 0 {
 		for _, p := range g.parasites {
 			vector.StrokeCircle(screen, float32(p.x), float32(p.y), p.radius+3, 2, color.RGBA{255, 150, 50, 220}, true)
 		}
 	}
+
+	// Контур босса от сонара
+	g.drawBossSonar(screen)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {

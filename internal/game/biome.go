@@ -44,8 +44,6 @@ func GetBiome(depth float64) int {
 	}
 }
 
-// ---------- МЕДУЗЫ (Twilight) ----------
-
 type Medusa struct {
 	x, y   float64
 	vx, vy float64
@@ -75,11 +73,9 @@ func (g *Game) updateMedusas() {
 		m.x += m.vx
 		m.y += m.vy
 		m.phase += 0.04
-
 		if !inTwilight {
 			m.fade -= 0.01
 		}
-
 		if m.fade <= 0 || m.y < -80 || m.x < -80 || m.x > float64(ScreenWidth)+80 {
 			g.medusas = append(g.medusas[:i], g.medusas[i+1:]...)
 			i--
@@ -96,7 +92,6 @@ func (g *Game) drawMedusas(screen *ebiten.Image) {
 		y := float32(m.y)
 		pulse := float32(1.0 + 0.10*math.Sin(m.phase))
 		r := m.size * pulse
-
 		var coreR, coreG, coreB uint8
 		switch m.hue {
 		case 0:
@@ -106,13 +101,11 @@ func (g *Game) drawMedusas(screen *ebiten.Image) {
 		default:
 			coreR, coreG, coreB = 110, 255, 200
 		}
-
 		f := float64(m.fade)
 		aGlow := uint8(34 * f)
 		aBody := uint8(150 * f)
 		aCore := uint8(205 * f)
 		aTent := uint8(105 * f)
-
 		vector.FillCircle(screen, x, y, r*1.25, color.NRGBA{coreR, coreG, coreB, aGlow}, true)
 		vector.FillCircle(screen, x, y, r, color.NRGBA{coreR, coreG, coreB, aBody}, true)
 		vector.FillCircle(screen, x, y+2, r*0.5, color.NRGBA{coreR, coreG, coreB, aCore}, true)
@@ -123,8 +116,6 @@ func (g *Game) drawMedusas(screen *ebiten.Image) {
 		}
 	}
 }
-
-// ---------- ПАДАЮЩИЕ КАМНИ (Abyss) ----------
 
 type FallingRock struct {
 	x, y          float64
@@ -159,11 +150,9 @@ func (g *Game) updateFallingRocks() {
 		r.x += r.vx
 		r.y += r.vy
 		r.angle += r.spin
-
 		if r.sonarHitTimer > 0 {
 			r.sonarHitTimer--
 		}
-
 		dist := math.Hypot(r.x-g.subX, r.y-g.subY)
 		if dist < float64(35+r.radius) {
 			if g.iFrames <= 0 {
@@ -175,7 +164,6 @@ func (g *Game) updateFallingRocks() {
 			r.vx += math.Cos(angle) * 3.5
 			r.vy += math.Sin(angle) * 2.0
 		}
-
 		if r.y > float64(ScreenHeight)+80 || r.x < -100 || r.x > float64(ScreenWidth)+100 {
 			g.fallingRocks = append(g.fallingRocks[:i], g.fallingRocks[i+1:]...)
 			i--
@@ -199,11 +187,9 @@ func (g *Game) drawFallingRocks(screen *ebiten.Image) {
 			}
 		}
 		p.Close()
-
 		op := &vector.DrawPathOptions{AntiAlias: true}
 		op.ColorScale.ScaleWithColor(color.RGBA{26, 24, 30, 255})
 		vector.FillPath(screen, &p, nil, op)
-
 		for i := 0; i < n; i++ {
 			ang1 := r.angle + float64(i)*2*math.Pi/float64(n)
 			ang2 := r.angle + float64(i+1)*2*math.Pi/float64(n)
@@ -217,8 +203,6 @@ func (g *Game) drawFallingRocks(screen *ebiten.Image) {
 		}
 	}
 }
-
-// ---------- ЛЕВИАФАН (Hadal) ----------
 
 type Leviathan struct {
 	x, y  float64
@@ -263,38 +247,22 @@ func (g *Game) drawLeviathan(screen *ebiten.Image) {
 	}
 	l := g.leviathan
 	c := color.RGBA{10, 12, 18, l.alpha}
-
 	lx := float32(l.x)
 	ly := float32(l.y)
 	sz := l.size
-
 	vector.FillCircle(screen, lx, ly, sz*0.45, c, true)
-
-	fillPolygon(screen, [][2]float32{
-		{lx - sz*0.8, ly},
-		{lx - sz*0.3, ly - sz*0.25},
-		{lx - sz*0.3, ly + sz*0.25},
-	}, c)
-
-	fillPolygon(screen, [][2]float32{
-		{lx - sz*0.1, ly - sz*0.4},
-		{lx + sz*0.3, ly - sz*0.7},
-		{lx + sz*0.2, ly - sz*0.3},
-	}, c)
-
+	fillPolygon(screen, [][2]float32{{lx - sz*0.8, ly}, {lx - sz*0.3, ly - sz*0.25}, {lx - sz*0.3, ly + sz*0.25}}, c)
+	fillPolygon(screen, [][2]float32{{lx - sz*0.1, ly - sz*0.4}, {lx + sz*0.3, ly - sz*0.7}, {lx + sz*0.2, ly - sz*0.3}}, c)
 	eyeX := lx + sz*0.28
 	eyeY := ly - sz*0.1
 	vector.FillCircle(screen, eyeX, eyeY, 4, color.RGBA{180, 240, 180, 90}, true)
 }
-
-// ---------- СОЛНЕЧНЫЕ ЛУЧИ И ВОДОРОСЛИ (Sunlight) ----------
 
 func (g *Game) drawGodRays(screen *ebiten.Image) {
 	if texGodRay == nil {
 		return
 	}
 	t := float64(g.tick) * 0.008
-
 	rays := []struct {
 		x     float64
 		angle float64
@@ -305,7 +273,6 @@ func (g *Game) drawGodRays(screen *ebiten.Image) {
 		{285 + 20*math.Sin(t*1.2+1.7), 0.05, 1.00, 0.95},
 		{430 + 25*math.Sin(t*0.9+3.1), -0.12, 0.82, 0.60},
 	}
-
 	for _, r := range rays {
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(-70, 0)
@@ -350,11 +317,16 @@ func (g *Game) drawSeaweed(screen *ebiten.Image) {
 	}
 }
 
-// ---------- ОБЩАЯ ЛОГИКА БИОМОВ ----------
-
 func (g *Game) updateBiome() {
 	depth := g.scrollY / 10
 	g.biome = GetBiome(depth)
+
+	// БОСС: один раз за биом
+	if !g.bossShown[g.biome] && g.boss == nil {
+		g.bossShown[g.biome] = true
+		g.SpawnBoss(g.biome)
+	}
+	g.updateBoss()
 
 	if g.biome == BiomeTwilight && len(g.medusas) < 5 && rand.Float64() < 0.003 {
 		g.SpawnMedusa()
@@ -373,14 +345,12 @@ func (g *Game) updateBiome() {
 			g.SpawnLeviathan()
 		}
 		g.updateLeviathan()
-
 		if g.shakeTimer <= 0 && rand.Float64() < 0.0035 {
 			g.shakeTimer = 18
 			g.shakeAmp = 2.4
 		}
 	}
 
-	// Декор новых биомов
 	switch g.biome {
 	case BiomeBoneField:
 		if rand.Float64() < 0.004 {
@@ -407,7 +377,6 @@ func (g *Game) updateBiome() {
 			g.SpawnLavaCrack()
 		}
 		g.updateLavaCracks()
-		// В Ядре тряска чаще
 		if g.shakeTimer <= 0 && rand.Float64() < 0.008 {
 			g.shakeTimer = 20
 			g.shakeAmp = 3.0
