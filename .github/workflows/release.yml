@@ -1,142 +1,163 @@
 name: Release
 
 on:
-    push:
-        tags:
-            - "v*"
+  push:
+    tags:
+      - "v*"
 
 permissions:
-    contents: read
+  contents: read
 
 jobs:
-    build:
-        name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
-        runs-on: ubuntu-latest
+  build:
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
 
-        strategy:
-            fail-fast: false
-            matrix:
-                include:
-                    - goos: windows
-                      goarch: amd64
-                      output: glubina-windows-amd64.exe
-                      archive: glubina-windows-amd64.zip
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+            output: glubina-windows-amd64.exe
+            archive: glubina-windows-amd64.zip
+            cgo: "0"
 
-                    - goos: linux
-                      goarch: amd64
-                      output: glubina-linux-amd64
-                      archive: glubina-linux-amd64.tar.gz
+          - goos: linux
+            goarch: amd64
+            output: glubina-linux-amd64
+            archive: glubina-linux-amd64.tar.gz
+            cgo: "1"
 
-                    - goos: darwin
-                      goarch: amd64
-                      output: glubina-macos-amd64
-                      archive: glubina-macos-amd64.tar.gz
+          - goos: darwin
+            goarch: amd64
+            output: glubina-macos-amd64
+            archive: glubina-macos-amd64.tar.gz
+            cgo: "0"
 
-                    - goos: darwin
-                      goarch: arm64
-                      output: glubina-macos-arm64
-                      archive: glubina-macos-arm64.tar.gz
+          - goos: darwin
+            goarch: arm64
+            output: glubina-macos-arm64
+            archive: glubina-macos-arm64.tar.gz
+            cgo: "0"
 
-                    - goos: js
-                      goarch: wasm
-                      output: glubina.wasm
-                      archive: glubina-web.zip
+          - goos: js
+            goarch: wasm
+            output: glubina.wasm
+            archive: glubina-web.zip
+            cgo: "0"
 
-        steps:
-            - name: Checkout
-              uses: actions/checkout@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-            - name: Set up Go
-              uses: actions/setup-go@v5
-              with:
-                  go-version: "1.25"
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
 
-            - name: Build binary
-              env:
-                  GOOS: ${{ matrix.goos }}
-                  GOARCH: ${{ matrix.goarch }}
-                  CGO_ENABLED: "0"
-              run: |
-                  mkdir -p dist
-                  LDFLAGS="-s -w"
-                  if [ "${{ matrix.goos }}" = "windows" ]; then
-                    LDFLAGS="-H=windowsgui -s -w"
-                  fi
-                  go build -buildvcs=false -trimpath \
-                    -ldflags="$LDFLAGS" \
-                    -o "dist/${{ matrix.output }}" \
-                    ./cmd/glubina
+      # Устанавливаем системные зависимости для Ebitengine на Linux
+      - name: Install Linux dependencies
+        if: matrix.goos == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libc6-dev libgl1-mesa-dev libxcursor-dev libxi-dev \
+            libxinerama-dev libxrandr-dev libxxf86vm-dev \
+            libasound2-dev pkg-config
 
-            - name: Prepare WebAssembly shell
-              if: matrix.goos == 'js' && matrix.goarch == 'wasm'
-              run: |
-                  WASM_EXEC="$(go env GOROOT)/lib/wasm/wasm_exec.js"
-                  if [ ! -f "$WASM_EXEC" ]; then
-                    WASM_EXEC="$(go env GOROOT)/misc/wasm/wasm_exec.js"
-                  fi
-                  cp "$WASM_EXEC" dist/
-                  cat > dist/index.html <<'EOF'
-                  <!DOCTYPE html>
-                  <html>
-                  <head>
-                    <meta charset="utf-8">
-                    <title>Glubina</title>
-                    <style>body{background:#000;margin:0}</style>
-                  </head>
-                  <body>
-                    <script src="wasm_exec.js"></script>
-                    <script>
-                      const go = new Go();
-                      WebAssembly.instantiateStreaming(
-                        fetch("glubina.wasm"), go.importObject
-                      ).then(result => {
-                        go.run(result.instance);
-                      });
-                    </script>
-                  </body>
-                  </html>
-                  EOF
+      # Альтернативный универсальный шаг (можно использовать вместо ручной установки)
+      - name: Setup Ebitengine
+        uses: nao1215/setup-ebitengine@v1
+        with:
+          dev: true
 
-            - name: Create archive
-              run: |
-                  cd dist
-                  if [ "${{ matrix.archive }}" = "glubina-windows-amd64.zip" ] || [ "${{ matrix.archive }}" = "glubina-web.zip" ]; then
-                    zip -r "${{ matrix.archive }}" .
-                  else
-                    tar -czf "${{ matrix.archive }}" .
-                  fi
+      - name: Build binary
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: |
+          mkdir -p dist
+          LDFLAGS="-s -w"
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            LDFLAGS="-H=windowsgui -s -w"
+          fi
+          go build -buildvcs=false -trimpath \
+            -ldflags="$LDFLAGS" \
+            -o "dist/${{ matrix.output }}" \
+            ./cmd/glubina
 
-            - name: Upload artifact
-              uses: actions/upload-artifact@v4
-              with:
-                  name: ${{ matrix.archive }}
-                  path: dist/${{ matrix.archive }}
-                  if-no-files-found: error
+      - name: Prepare WebAssembly shell
+        if: matrix.goos == 'js' && matrix.goarch == 'wasm'
+        run: |
+          WASM_EXEC="$(go env GOROOT)/lib/wasm/wasm_exec.js"
+          if [ ! -f "$WASM_EXEC" ]; then
+            WASM_EXEC="$(go env GOROOT)/misc/wasm/wasm_exec.js"
+          fi
+          cp "$WASM_EXEC" dist/
+          cat > dist/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="utf-8">
+            <title>Glubina</title>
+            <style>body{background:#000;margin:0}</style>
+          </head>
+          <body>
+            <script src="wasm_exec.js"></script>
+            <script>
+              const go = new Go();
+              WebAssembly.instantiateStreaming(
+                fetch("glubina.wasm"), go.importObject
+              ).then(result => {
+                go.run(result.instance);
+              });
+            </script>
+          </body>
+          </html>
+          EOF
 
-    publish:
-        name: Publish Release
-        needs: build
-        runs-on: ubuntu-latest
-        permissions:
-            contents: write
-        concurrency:
-            group: publish-release-${{ github.ref }}
-            cancel-in-progress: false
+      - name: Create archive
+        run: |
+          cd dist
+          if [ "${{ matrix.archive }}" = "glubina-windows-amd64.zip" ] || [ "${{ matrix.archive }}" = "glubina-web.zip" ]; then
+            zip -r "${{ matrix.archive }}" .
+          else
+            tar -czf "${{ matrix.archive }}" .
+          fi
 
-        steps:
-            - name: Download all artifacts
-              uses: actions/download-artifact@v4
-              with:
-                  path: dist
-                  merge-multiple: true
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: dist/${{ matrix.archive }}
+          if-no-files-found: error
 
-            - name: Create GitHub Release
-              uses: softprops/action-gh-release@v2
-              with:
-                  files: dist/*
-                  fail_on_unmatched_files: true
-                  generate_release_notes: true
-                  draft: false
-                  prerelease: ${{ contains(github.ref_name, '-') }}
-              env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  publish:
+    name: Publish Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-release-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
